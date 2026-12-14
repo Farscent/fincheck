@@ -96,6 +96,7 @@ The public education corpus uses original bilingual passages with verified OJK, 
 ## Documentation
 
 - [Handover](docs/HANDOVER.md) and [product specification](docs/PRODUCT_SPEC.md)
+- [System design and requirements overview](docs/SYSTEM_DESIGN.md)
 - [Architecture and privacy](docs/ARCHITECTURE.md) and [financial accounting](docs/FINANCIAL_ACCOUNTING.md)
 - [Financial sources and research](docs/FINANCIAL_KNOWLEDGE_SOURCES.md)
 - [Verification](docs/QA.md) and [deployment](docs/DEPLOYMENT.md)
