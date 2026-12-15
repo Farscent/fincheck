@@ -8,16 +8,9 @@ export function LogoMark({ size = 26 }: { size?: number }) {
       aria-hidden="true"
     >
       <path
-        d="M24 8H7a3 3 0 0 0 0 6h21v12H7a3 3 0 0 1-3-3V11"
+        d="M8 23V9h14M8 15h8m1 5 3.5 3.5L27 16"
         stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m12 20 3 3 6-6"
-        stroke="currentColor"
-        strokeWidth="2.5"
+        strokeWidth="2.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -27,7 +20,7 @@ export function LogoMark({ size = 26 }: { size?: number }) {
 export function Logo() {
   return (
     <div className="brand" aria-label="FinCheck — Financial Check">
-      <span>
+      <span className="fincheck-mark">
         <LogoMark />
       </span>
       FinCheck

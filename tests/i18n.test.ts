@@ -43,8 +43,10 @@ test("all dictionaries match including interpolation variables", () => {
 test("every static UI translation call is present in both catalogs", () => {
   const paths = [
     "src/App.tsx",
+    "src/components/EducationV2.tsx",
+    "src/components/Learn.tsx",
     "src/components/LanguageSwitcher.tsx",
-    "src/components/NaturalEntry.tsx",
+    "src/components/Amount.tsx",
     "src/i18n/validation.ts",
   ];
   for (const path of paths)

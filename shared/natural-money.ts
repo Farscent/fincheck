@@ -3,7 +3,7 @@
 export function monetaryCandidates(text: string) {
   const found: number[] = [];
   for (const match of text.matchAll(
-    /(?:IDR\s*|Rp\s*)?(\d+(?:[.,]\d+)*)(?:\s*(juta|ribu|million|thousand|jt|rb|k)\b)?/gi,
+    /(?:IDR\s*|Rp\s*)?(\d+(?:[.,]\d+)*)(?:\s*(miliar|milyar|billion|bn|juta|ribu|million|thousand|jt|rb|k)\b)?/gi,
   )) {
     const raw = match[1],
       unit = match[2]?.toLowerCase();
@@ -24,9 +24,15 @@ export function monetaryCandidates(text: string) {
     const value = Number(
       grouped ? raw.replace(/[.,]/g, "") : raw.replace(",", "."),
     );
-    const amount =
-      value *
-      (unit && ["juta", "million", "jt"].includes(unit) ? 1e6 : unit ? 1e3 : 1);
+    const multiplier =
+      unit && ["miliar", "milyar", "billion", "bn"].includes(unit)
+        ? 1e9
+        : unit && ["juta", "million", "jt"].includes(unit)
+          ? 1e6
+          : unit
+            ? 1e3
+            : 1;
+    const amount = value * multiplier;
     if (Number.isSafeInteger(amount) && amount > 0) found.push(amount);
   }
   return found;

@@ -7,6 +7,8 @@ import {
   educationCalculation,
 } from "../../shared/education";
 import { VError, code, money } from "./TransactionsV2";
+import { Link } from "../routes";
+import { Amount, readAmount } from "./Amount";
 export function EducationV2({
   completedLessons,
   refresh,
@@ -20,29 +22,39 @@ export function EducationV2({
 }) {
   const locale = useLocale(),
     lessons = getEducationCatalog(locale),
-    [selected, setSelected] = useState(initialLesson),
+    selected = initialLesson,
     [recommended, setRecommended] = useState<string[]>([]),
+    [stored, setStored] = useState<{
+      answers: Record<string, number>;
+      score: number;
+      best_score: number;
+      total: number;
+      completed_at: string | null;
+    } | null>(null),
     [answers, setAnswers] = useState<Record<string, number>>({}),
     [result, setResult] = useState<any>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const lesson = lessons.find((l) => l.id === selected)!,
-    done = completedLessons.includes(selected);
+    done = completedLessons.includes(selected) || !!stored?.completed_at;
   useEffect(() => {
     let active = true;
+    setResult(null);
     api("/education")
-      .then((d) => active && setRecommended(d.recommended))
+      .then((d) => {
+        if (!active) return;
+        setRecommended(d.recommended);
+        const row = d.results?.find(
+          (item: { lesson_id: string }) => item.lesson_id === selected,
+        );
+        setStored(row ?? null);
+        setAnswers(row?.answers ?? {});
+      })
       .catch((e) => active && setError(code(e)));
     return () => {
       active = false;
     };
-  }, [locale, completedLessons]);
-  function select(id: string) {
-    setSelected(id);
-    setAnswers({});
-    setResult(null);
-    setError("");
-  }
+  }, [locale, completedLessons, selected]);
   async function quiz(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -62,7 +74,7 @@ export function EducationV2({
         <h2>{t("edu.paths")}</h2>
         {["foundations", "resilience", "wealth", "decisions"].map((path) => (
           <section key={path}>
-            <h3>{t("edu." + path)}</h3>
+            <h3>{t(`edu.${path}`)}</h3>
             <p className="fine">
               {t("edu.progress")}:{" "}
               {
@@ -75,10 +87,11 @@ export function EducationV2({
             {lessons
               .filter((l) => l.path === path)
               .map((l) => (
-                <button
+                <Link
                   className={selected === l.id ? "selected" : ""}
                   key={l.id}
-                  onClick={() => select(l.id)}
+                  href={`/learn/${l.id}`}
+                  aria-current={selected === l.id ? "page" : undefined}
                 >
                   <span>
                     <strong>{l.title}</strong>
@@ -87,13 +100,16 @@ export function EducationV2({
                       {completedLessons.includes(l.id) ? "✓" : ""}
                     </small>
                   </span>
-                </button>
+                </Link>
               ))}
           </section>
         ))}
       </aside>
       <article className="panel lesson">
         <VError error={error} />
+        <Link className="text-button" href="/learn">
+          {t("edu.allLessons")}
+        </Link>
         <h2>{lesson.title}</h2>
         <p className="fine">
           {lesson.difficulty} · {lesson.minutes} {t("edu.minutes")}
@@ -169,19 +185,35 @@ export function EducationV2({
             {t("edu.check")}
           </button>
         </form>
-        {(done || result) && (
-          <p className="notice good" role="status">
-            <span>{result ? `${result.score}/${result.total} ` : ""}</span>
-            <span>{done ? t("edu.complete") : t("edu.retry")}</span>
-          </p>
+        {(done || result || stored) && (
+          <div className="notice good" role="status">
+            {done && <p>{t("edu.complete")}</p>}
+            {done && <p>{t("edu.completedKept")}</p>}
+            {(result || stored) && (
+              <p>
+                {t("edu.latestScore", {
+                  score: result?.score ?? stored?.score ?? 0,
+                  total:
+                    result?.total ?? stored?.total ?? lesson.questions.length,
+                })}
+              </p>
+            )}
+            {(result?.bestScore ?? stored?.best_score) !== undefined && (
+              <p>
+                {t("edu.bestScore", {
+                  score: result?.bestScore ?? stored?.best_score,
+                  total:
+                    result?.total ?? stored?.total ?? lesson.questions.length,
+                })}
+              </p>
+            )}
+            {result && result.score < result.total && <p>{t("edu.retry")}</p>}
+          </div>
         )}
-        <button
-          className="text-button below"
-          onClick={() => select(lesson.next)}
-        >
+        <Link className="text-button below" href={`/learn/${lesson.next}`}>
           {t("edu.nextLesson")}:{" "}
           {lessons.find((l) => l.id === lesson.next)?.title}
-        </button>
+        </Link>
         <details className="lesson-reference">
           <summary>{t("edu.references")}</summary>
           <p>{t("edu.sourceNote")}</p>
@@ -197,7 +229,7 @@ export function EducationV2({
                 {source.published ?? t("edu.undated")} · {t("edu.accessed")}{" "}
                 {source.accessed}
                 <br />
-                {t("edu." + source.status)}
+                {t(`edu.${source.status}`)}
               </p>
             );
           })}
@@ -216,8 +248,10 @@ function Exercise({ kind }: { kind: string }) {
       setResult(
         educationCalculation(
           kind,
-          Number(f.get("base")),
-          Number(f.get("factor")),
+          readAmount(f.get("base")),
+          kind === "budget"
+            ? readAmount(f.get("factor"))
+            : Number(f.get("factor")),
         ),
       );
       setError("");
@@ -228,42 +262,32 @@ function Exercise({ kind }: { kind: string }) {
   return (
     <details>
       <summary>{t("edu.calculator")}</summary>
-      <p className="fine">{t("edu." + kind)}</p>
+      <p className="fine">{t(`edu.${kind}`)}</p>
       <form onSubmit={calculate}>
         <div className="form-grid">
           <label className="field">
             <span>{t("edu.base")}</span>
-            <input
-              name="base"
-              type="number"
-              min="0"
-              max="1000000000000"
-              step="1"
-              defaultValue="1000000"
-              required
-            />
+            <Amount name="base" min={0} defaultValue={1_000_000} required />
           </label>
           <label className="field">
             <span>
               {t(kind === "budget" ? "edu.expenseInput" : "edu.factor")}
             </span>
-            <input
-              name="factor"
-              type="number"
-              min={kind === "budget" ? 0 : 1}
-              max={kind === "budget" ? 1000000000000 : 120}
-              step="1"
-              defaultValue={
-                kind === "budget"
-                  ? 800000
-                  : kind === "growth"
-                    ? 2
-                    : kind === "inflation"
-                      ? 5
-                      : 3
-              }
-              required
-            />
+            {kind === "budget" ? (
+              <Amount name="factor" min={0} defaultValue={800_000} required />
+            ) : (
+              <input
+                name="factor"
+                type="number"
+                min={1}
+                max={120}
+                step="1"
+                defaultValue={
+                  kind === "growth" ? 2 : kind === "inflation" ? 5 : 3
+                }
+                required
+              />
+            )}
           </label>
         </div>
         <button className="button secondary">{t("edu.calculate")}</button>

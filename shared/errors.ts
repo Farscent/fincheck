@@ -1,6 +1,22 @@
 import type { Locale } from "./locale.ts";
 // Stable codes are transport identifiers; display messages never become database identifiers.
 export const errorMessages = {
+  ALLOCATION_EXCEEDS_FUNDS: [
+    "Alokasi melebihi dana yang tersedia.",
+    "The allocation exceeds available funds.",
+  ],
+  ACKNOWLEDGE_PLAN: [
+    "Tinjau dampaknya sebelum menyimpan.",
+    "Review the impact before saving.",
+  ],
+  APPROVE_PROTECTED: [
+    "Setujui penggunaan tabungan ini terlebih dahulu.",
+    "Approve using these savings first.",
+  ],
+  ACCEPT_UNCOVERED: [
+    "Setujui pencatatan pengeluaran yang belum tertutup.",
+    "Approve recording the uncovered expense.",
+  ],
   SERVER_VERSION_MISMATCH: [
     "Versi server FinCheck belum sesuai. Hentikan proses FinCheck lama, jalankan npm run dev dari folder proyek ini, lalu muat ulang halaman.",
     "The FinCheck backend is out of date. Stop the old FinCheck process, run npm run dev from this project, then reload the page.",
@@ -22,8 +38,8 @@ export const errorMessages = {
     "The link is invalid or expired. Request a new link.",
   ],
   RECONCILIATION_REQUIRED: [
-    "Koreksi ini melebihi dana yang tersedia. Tinjau dan pindahkan alokasi yang terpengaruh sebelum mencoba lagi.",
-    "This correction exceeds available funds. Review and explicitly reallocate affected reserves before retrying.",
+    "Dana belum cukup untuk perubahan ini. Sesuaikan alokasi lalu coba lagi.",
+    "There are not enough funds for this change. Adjust your allocation and try again.",
   ],
   RESERVED_FUNDS: [
     "Dana ini dicadangkan untuk tagihan. Ubah cadangan terlebih dahulu.",
@@ -149,13 +165,58 @@ export const errorMessages = {
     "Belum tepat. Baca kembali materi dan coba lagi.",
     "Not quite right. Review the lesson and try again.",
   ],
-  AI_CONSENT_REQUIRED: [
-    "Persetujuan diperlukan sebelum mengirim konteks ke AI.",
-    "Your consent is required before sharing context with AI.",
+  FEATURE_RETIRED: [
+    "Fitur ini sudah dihentikan.",
+    "This feature has been retired.",
   ],
-  AI_UNAVAILABLE: [
-    "Qwen tidak tersedia. Gunakan formulir manual atau coba lagi nanti.",
-    "Qwen is unavailable. Use manual entry or try again later.",
+  REGISTRATION_CLOSED: [
+    "Pendaftaran ditutup. Kamu bisa mencoba demo.",
+    "Registration is closed. You can try the demo.",
+  ],
+  PERSONAL_CONTEXT_REQUIRED: [
+    "Izinkan penggunaan catatan akun untuk pertanyaan ini.",
+    "Allow access to your account records for this question.",
+  ],
+  DEMO_BUSY: [
+    "Demo sedang penuh. Coba lagi nanti.",
+    "The demo is full. Try again shortly.",
+  ],
+  ACCOUNT_NOT_FOUND: ["Akun tidak ditemukan.", "The account was not found."],
+  ACCOUNT_ARCHIVED: [
+    "Akun ini sudah diarsipkan. Pulihkan dulu untuk memakainya.",
+    "This account is archived. Restore it before using it.",
+  ],
+  ACCOUNT_LIMIT: [
+    "Maksimal 20 akun aktif. Arsipkan akun yang tidak dipakai.",
+    "You can have up to 20 active accounts. Archive one you no longer use.",
+  ],
+  ACCOUNT_NOT_EMPTY: [
+    "Kosongkan saldo atau lunasi kartu ini sebelum mengarsipkannya.",
+    "Empty this balance or pay off this card before archiving it.",
+  ],
+  ACCOUNT_LAST: [
+    "Simpan setidaknya satu akun tunai, tabungan, atau debit yang aktif.",
+    "Keep at least one active cash, savings or debit account.",
+  ],
+  ACCOUNT_INSUFFICIENT: [
+    "Saldo akun asal belum cukup untuk pemindahan ini.",
+    "The source account does not have enough for this transfer.",
+  ],
+  CARD_NO_INCOME: [
+    "Pemasukan tidak dapat dicatat ke kartu kredit. Pilih akun tunai, tabungan, atau debit.",
+    "Income cannot be recorded to a credit card. Choose a cash, savings or debit account.",
+  ],
+  CARD_PAYMENT_EXCEEDS: [
+    "Pembayaran melebihi tagihan kartu yang tercatat.",
+    "The payment is more than the recorded card balance owed.",
+  ],
+  TRANSFER_INVALID: [
+    "Pilih dua akun berbeda. Kartu kredit hanya bisa menjadi tujuan pembayaran.",
+    "Choose two different accounts. A credit card can only receive a payment.",
+  ],
+  TRANSFER_NOT_FOUND: [
+    "Pemindahan tidak ditemukan.",
+    "The transfer was not found.",
   ],
   GOAL_BELOW_SAVED: [
     "Target tidak boleh lebih kecil dari dana yang sudah terkumpul.",
@@ -186,6 +247,4 @@ export const legacyErrors: Record<string, ErrorCode> = {
   "Nominal melebihi saldo amplop.": "ENVELOPE_INSUFFICIENT",
   "Materi tidak ditemukan.": "LESSON_NOT_FOUND",
   "Belum tepat. Baca kembali materi dan coba lagi.": "QUIZ_INCORRECT",
-  "Persetujuan diperlukan sebelum mengirim konteks ke AI.":
-    "AI_CONSENT_REQUIRED",
 };

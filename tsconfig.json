@@ -4,6 +4,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "paths": { "@/*": ["./src/*"] },
     "jsx": "react-jsx",
     "strict": true,
     "esModuleInterop": true,
@@ -13,5 +14,14 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "shared", "tests", "vite.config.ts"]
+  "include": [
+    "src",
+    "server",
+    "shared",
+    "tests",
+    "scripts/seed-student.ts",
+    "scripts/evaluate-knowledge.ts",
+    "scripts/knowledge-vectors.ts",
+    "vite.config.ts"
+  ]
 }

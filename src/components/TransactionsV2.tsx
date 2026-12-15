@@ -1,90 +1,82 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useState,
-  type ReactElement,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { api, ApiError } from "../api";
-import { t, useLocale, getLocale } from "../i18n";
-import { formatMoney, formatDate } from "../../shared/locale";
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ReceiptText,
+} from "lucide-react";
+import { navigate } from "../routes";
+import { api } from "../api";
+import { t, useLocale } from "../i18n";
+import { formatDate } from "../../shared/locale";
 import { today, period, addDays } from "../../shared/dates";
-import type { Snapshot } from "../../shared/finance";
+import {
+  suggestFunding as suggested,
+  type Allocation,
+} from "../../shared/finance";
 import type { Transaction } from "../../server/ledger";
+import { isCredit } from "../../shared/accounts";
+import { AccountPicker, accountName, useAccounts } from "./account-ui";
+import {
+  Actions,
+  Amount,
+  Sheet,
+  VError,
+  VField,
+  allocLabel,
+  code,
+  money,
+  sum,
+  useWrite,
+  type LiveState,
+} from "./UX";
 
-export const categories = [
-  "income",
-  "salary",
-  "freelance",
-  "business",
-  "gift",
-  "essentials",
-  "emergency",
-  "goal",
-  "flexible",
-  "rent",
+export { VField, VError, code, money } from "./UX";
+const incomes = ["salary", "freelance", "business", "gift", "other"];
+const expenses = [
   "food",
+  "rent",
   "transport",
   "utilities",
+  "medical",
   "education",
   "debt",
   "family",
+  "entertainment",
+  "shopping",
   "subscription",
   "other",
+];
+export const categories = [
+  "income",
+  ...incomes.slice(0, -1),
+  ...expenses,
+  "essentials",
+  "flexible",
+  "emergency",
+  "goal",
   "transfer",
   "opening_balance",
 ];
-export const money = (n: number) => formatMoney(n, getLocale());
-export function VField({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className="field">
-      <span>{t("v2." + label)}</span>
-      {Children.map(children, (child) =>
-        isValidElement(child)
-          ? cloneElement(child as ReactElement<Record<string, unknown>>, {
-              "aria-label": t(`v2.${label}`),
-            })
-          : child,
-      )}
-    </label>
-  );
-}
-export function VError({ error }: { error: string }) {
-  return error ? (
-    <p className="notice" role="alert">
-      {t(error)}
-    </p>
-  ) : null;
-}
-export const code = (e: unknown) =>
-  e instanceof ApiError ? e.code : "INTERNAL_SERVER_ERROR";
 export function MonthControl({
   month,
   setMonth,
 }: {
   month: string;
-  setMonth: (m: string) => void;
+  setMonth: (s: string) => void;
 }) {
-  const locale = useLocale();
   return (
-    <div className="month-control">
+    <div className="month-control ux-month">
       <button
+        type="button"
         className="icon-button"
-        disabled={month <= "1900-01"}
         aria-label={t("v2.previous")}
+        disabled={month <= "1900-01"}
         onClick={() => setMonth(period(month).previous)}
       >
-        <ChevronLeft />
+        <ChevronLeft size={18} />
       </button>
       <VField label="period">
         <input
@@ -92,581 +84,1008 @@ export function MonthControl({
           min="1900-01"
           max="2100-12"
           value={month}
-          onChange={(e) => e.target.value && setMonth(e.target.value)}
+          onChange={(e) => {
+            if (e.target.validity.valid && /^\d{4}-\d{2}$/.test(e.target.value))
+              setMonth(e.target.value);
+          }}
         />
       </VField>
       <button
+        type="button"
         className="icon-button"
-        disabled={month >= "2100-12"}
         aria-label={t("v2.next")}
+        disabled={month >= today().slice(0, 7)}
         onClick={() => setMonth(addDays(period(month).end, 1).slice(0, 7))}
       >
-        <ChevronRight />
+        <ChevronRight size={18} />
       </button>
-      <button
-        className="text-button"
-        onClick={() => setMonth(today().slice(0, 7))}
-      >
-        {t("v2.current")}
-      </button>
-      <strong>
-        {new Intl.DateTimeFormat(locale, {
-          month: "long",
-          year: "numeric",
-          timeZone: "Asia/Jakarta",
-        }).format(new Date(month + "-01T00:00:00Z"))}
-      </strong>
     </div>
   );
 }
-export function EnvelopeOptions({ state }: { state: Snapshot }) {
-  return (
-    <>
-      {["essentials", "emergency", "flexible"].map((k) => (
-        <option key={k} value={k}>
-          {t("v2." + k)} ·{" "}
-          {money(state.balances[k as keyof Snapshot["balances"]])}
-        </option>
-      ))}
-      {state.goals.map((g) => (
-        <option key={g.id} value={"goal:" + g.id}>
-          {g.name} · {money(g.saved)}
-        </option>
-      ))}
-    </>
-  );
-}
-type Props = {
-  state: Snapshot & { revision: number };
+
+type History = {
+  summary: {
+    income: number;
+    expenses: number;
+    netCashFlow: number;
+    incomplete: boolean;
+  };
+  transactions: Transaction[];
+  total: number;
+  revision: number;
+};
+export function TransactionsV2({
+  state,
+  refresh,
+  offline,
+  add,
+  done,
+  monthQuery,
+}: {
+  state: LiveState;
   refresh: () => Promise<void>;
   offline: boolean;
-};
-export function TransactionsV2({ state, refresh, offline }: Props) {
-  const locale = useLocale(),
-    [month, setMonth] = useState(today().slice(0, 7)),
-    [filters, setFilters] = useState({
-      type: "all",
-      category: "",
-      search: "",
-      sort: "newest",
-      from: "",
-      to: "",
-      min: "",
-      max: "",
-    }),
-    [data, setData] = useState<any>(null),
+  add: () => void;
+  done: (message: string) => void;
+  monthQuery?: string | null;
+}) {
+  const locale = useLocale();
+  const historyPanel = useRef<HTMLElement>(null);
+  const accountList = useAccounts(state.revision).data;
+  const accountLabel = (row: Transaction) =>
+    accountList && accountList.accounts.length > 1
+      ? accountList.accounts.find(
+          (a) => a.id === (row.account_id ?? accountList.primaryId),
+        )
+      : undefined;
+  const month =
+    monthQuery && /^(19\d\d|20\d\d|2100)-(0[1-9]|1[0-2])$/.test(monthQuery)
+      ? monthQuery
+      : today().slice(0, 7);
+  const [pages, setPages] = useState(1),
+    [data, setData] = useState<(History & { month: string }) | null>(null),
+    [activity, setActivity] = useState(false),
+    [activityPage, setActivityPage] = useState(1),
+    [activityData, setActivityData] = useState<History | null>(null),
+    [activityError, setActivityError] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [selected, setSelected] = useState<Transaction | null>(null),
-    [draft, setDraft] = useState<any>(null),
-    [impact, setImpact] = useState<any>(null),
-    [revisions, setRevisions] = useState<any[]>([]),
-    [offset, setOffset] = useState(0);
-  const [operation, setOperation] = useState<string>("");
+    [reload, setReload] = useState(0),
+    [remove, setRemove] = useState<Transaction>();
+  useEffect(() => {
+    setPages(1);
+    setActivityPage(1);
+    setActivityData(null);
+  }, [month]);
   useEffect(() => {
     let active = true;
-    const q = new URLSearchParams({
-      month,
-      offset: String(offset),
-      ...Object.fromEntries(
-        Object.entries(filters).filter(([, v]) => v !== ""),
+    setError("");
+    Promise.all(
+      Array.from({ length: pages }, (_, i) =>
+        api<History>(
+          `/transactions?month=${month}&type=cash&offset=${i * 100}`,
+        ),
       ),
-    });
-    setData(null);
-    api("/transactions?" + q)
-      .then((d) => {
-        if (active) {
-          setData(d);
-          setError("");
-        }
+    )
+      .then((rows) => {
+        if (active)
+          setData({
+            ...rows[0],
+            month,
+            transactions: rows.flatMap((r) => r.transactions),
+          });
       })
-      .catch((e) => active && setError(code(e)));
+      .catch((e) => {
+        if (active) setError(code(e));
+      });
     return () => {
       active = false;
     };
-  }, [month, filters, state.revision, offset]);
-  async function select(row: Transaction) {
-    setError("");
-    setImpact(null);
-    setSelected(row);
-    setDraft({
-      transactionId: row.id,
-      revision: state.revision,
-      version: row.version,
-      description: row.description,
-      transactionDate: row.transaction_date,
-      category: row.category,
-      ...(["income", "expense"].includes(row.kind)
-        ? { amount: row.amount }
-        : {}),
-      void: false,
-    });
-    try {
-      setRevisions((await api("/transactions/" + row.id)).revisions);
-    } catch (e) {
-      setError(code(e));
-    }
-  }
-  async function preview(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      setImpact(await api("/transactions/preview", draft));
-      setOperation(crypto.randomUUID());
-    } catch (e) {
-      setError(code(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function confirm() {
-    setBusy(true);
-    setError("");
-    try {
-      await api("/transactions/confirm", {
-        ...draft,
-        confirm: true,
-        commandId: operation,
+  }, [month, pages, state.revision, reload]);
+  useEffect(() => {
+    if (!activity) return;
+    let active = true;
+    setActivityError("");
+    Promise.all(
+      Array.from({ length: activityPage }, (_, i) =>
+        api<History>(
+          `/transactions?month=${month}&type=activity&offset=${i * 100}`,
+        ),
+      ),
+    )
+      .then((rows) => {
+        if (active)
+          setActivityData({
+            ...rows[0],
+            transactions: rows.flatMap((r) => r.transactions),
+          });
+      })
+      .catch((e) => {
+        if (active) setActivityError(code(e));
       });
-      await refresh();
-      setSelected(null);
-      setImpact(null);
-    } catch (e) {
-      setError(code(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  function filter(key: string, value: string) {
-    setFilters((f) => ({ ...f, [key]: value }));
-    setOffset(0);
-  }
+    return () => {
+      active = false;
+    };
+  }, [activity, activityPage, month, state.revision]);
+  const current = data?.month === month ? data : null;
+  const byDate = new Map<string, Transaction[]>();
+  for (const row of current?.transactions ?? [])
+    byDate.set(row.transaction_date, [
+      ...(byDate.get(row.transaction_date) ?? []),
+      row,
+    ]);
   return (
-    <section className="panel below">
-      <h2>{t("v2.archive")}</h2>
-      <MonthControl
-        month={month}
-        setMonth={(m) => {
-          setMonth(m);
-          setOffset(0);
-        }}
-      />
-      <p className="fine">{t("v2.incomplete")}</p>
-      <VError error={error} />
-      {data && (
-        <>
-          <dl className="ledger-summary">
-            {[
-              "income",
-              "expenses",
-              "netCashFlow",
-              "openingBalance",
-              "closingBalance",
-              "essentialExpenses",
-              "flexibleExpenses",
-              "savingsAllocations",
-              "emergencyContributions",
-              "goalContributions",
-            ].map((k) => (
-              <div key={k}>
-                <dt>{t("v2." + k)}</dt>
-                <dd>{money(data.summary[k])}</dd>
-              </div>
-            ))}
-          </dl>
-          <details>
-            <summary>{t("v2.comparison")}</summary>
-            <p className="fine">{t("v2.noPercentage")}</p>
-            {Object.entries(data.summary.comparison).map(
-              ([key, value]: [string, any]) => (
-                <p key={key}>
-                  {t("v2." + key)}: {money(value.change)}{" "}
-                  {value.percentage !== null &&
-                    `(${new Intl.NumberFormat(locale).format(value.percentage)}%)`}
-                </p>
-              ),
-            )}
-            <h3>{t("v2.category")}</h3>
-            {Object.entries(data.summary.categories).map(([key, value]) => (
-              <p key={key}>
-                {t("v2." + key)}: {money(value as number)} ·{" "}
-                {money(
-                  (value as number) -
-                    (data.summary.previous.categories[key] ?? 0),
-                )}
-              </p>
-            ))}
-          </details>
-        </>
-      )}
-      <div className="form-grid below">
-        <VField label="search">
-          <input
-            value={filters.search}
-            maxLength={160}
-            onChange={(e) => filter("search", e.target.value)}
+    <>
+      <section
+        className="panel ux-history"
+        ref={historyPanel}
+        tabIndex={-1}
+        aria-label={t("studio.history")}
+      >
+        <div className="ux-row ux-history-top">
+          <MonthControl
+            month={month}
+            setMonth={(m) => {
+              navigate(`/transactions?month=${m}`, { keepScroll: true });
+            }}
           />
-        </VField>
-        <VField label="type">
-          <select
-            value={filters.type}
-            onChange={(e) => filter("type", e.target.value)}
-          >
-            {["all", "income", "expense", "transfer", "adjustment"].map((k) => (
-              <option key={k} value={k}>
-                {t("v2." + k)}
-              </option>
+          <button className="button primary" onClick={add} disabled={offline}>
+            <Plus size={18} />
+            {t("ux.addTransaction")}
+          </button>
+        </div>
+        {error && (
+          <>
+            <VError error={error} />
+            <button
+              className="text-button"
+              onClick={() => setReload(reload + 1)}
+            >
+              {t("ui.try_again")}
+            </button>
+          </>
+        )}
+        {!error && !current && <p role="status">{t("ux.loading")}</p>}
+        {current && (
+          <>
+            <dl className="ux-totals">
+              {(["income", "expenses", "netCashFlow"] as const).map((key) => (
+                <div key={key}>
+                  <dt>{t(`v2.${key}`)}</dt>
+                  <dd>{money(current.summary[key])}</dd>
+                </div>
+              ))}
+            </dl>
+            <h2 className="studio-ledger-title">{t("studio.history")}</h2>
+            {byDate.size === 0 && (
+              <div className="studio-ledger-empty">
+                <ReceiptText size={24} />
+                <p>{t("ux.noTransactions")}</p>
+              </div>
+            )}
+            {[...byDate].map(([date, rows]) => (
+              <section className="ux-day" key={date}>
+                <h3>
+                  <time dateTime={date}>{formatDate(date, locale)}</time>
+                  <span>
+                    {t(
+                      rows.length === 1
+                        ? "studio.recordCountOne"
+                        : "studio.recordCount",
+                      { count: rows.length },
+                    )}
+                  </span>
+                </h3>
+                <ul>
+                  {rows.map((row) => (
+                    <li key={row.id} className="ux-entry">
+                      <div>
+                        <span
+                          className={`studio-entry-icon ${row.kind}`}
+                          aria-hidden="true"
+                        >
+                          {row.kind === "income" ? (
+                            <ArrowDownLeft size={18} />
+                          ) : (
+                            <ArrowUpRight size={18} />
+                          )}
+                        </span>
+                        <strong>
+                          {row.description || t(`v2.${row.category}`)}
+                        </strong>
+                        <small>
+                          {t(`v2.${row.category}`)}
+                          {accountLabel(row)
+                            ? ` · ${accountName(accountLabel(row)!)}`
+                            : ""}
+                          {row.estimated_date ? ` · ${t("v2.estimated")}` : ""}
+                        </small>
+                      </div>
+                      <span
+                        className={row.kind === "income" ? "ux-income" : ""}
+                      >
+                        {row.kind === "income" ? "+" : "−"}
+                        {money(row.amount)}
+                      </span>
+                      {!offline && (
+                        <Actions
+                          label={t("ux.itemActions", {
+                            name: row.description || t(`v2.${row.category}`),
+                          })}
+                          actions={[
+                            {
+                              label: t("ux.edit"),
+                              run: () =>
+                                navigate(
+                                  `/transactions/${row.id}/edit?from=${encodeURIComponent(`/transactions?month=${month}`)}`,
+                                ),
+                            },
+                            {
+                              label: t("ux.delete"),
+                              run: () => setRemove(row),
+                              danger: true,
+                            },
+                          ]}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </select>
-        </VField>
-        <VField label="category">
-          <select
-            value={filters.category}
-            onChange={(e) => filter("category", e.target.value)}
-          >
-            <option value="">{t("v2.all")}</option>
-            {categories.map((k) => (
-              <option key={k} value={k}>
-                {t("v2." + k)}
-              </option>
-            ))}
-          </select>
-        </VField>
-        <VField label="sort">
-          <select
-            value={filters.sort}
-            onChange={(e) => filter("sort", e.target.value)}
-          >
-            {["newest", "oldest", "highest", "lowest"].map((k) => (
-              <option key={k} value={k}>
-                {t("v2." + k)}
-              </option>
-            ))}
-          </select>
-        </VField>
+            {current.total > current.transactions.length && (
+              <button
+                className="text-button"
+                onClick={() => setPages(pages + 1)}
+              >
+                {t("ux.showMore")}
+              </button>
+            )}
+            {current.summary.incomplete && (
+              <p className="fine">{t("ux.historyIncomplete")}</p>
+            )}
+          </>
+        )}
+      </section>
+      <details
+        className="ux-secondary"
+        onToggle={(e) => setActivity(e.currentTarget.open)}
+      >
+        <summary>{t("ux.allocationHistory")}</summary>
+        <VError error={activityError} />
+        {activity && !activityData && !activityError && (
+          <p role="status">{t("ux.loading")}</p>
+        )}
+        {activityData &&
+          (activityData.transactions.length ? (
+            <ul className="ux-lines">
+              {activityData.transactions.map((row) => (
+                <li key={row.id}>
+                  <span>
+                    {row.description || t(`v2.${row.category}`)}{" "}
+                    <small>{formatDate(row.transaction_date, locale)}</small>
+                  </span>
+                  <strong>{money(row.amount)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">{t("ux.noActivity")}</p>
+          ))}
+        {activityData &&
+          activityData.total > activityData.transactions.length && (
+            <button
+              className="text-button"
+              onClick={() => setActivityPage(activityPage + 1)}
+            >
+              {t("ux.showMore")}
+            </button>
+          )}
+      </details>
+      {remove && (
+        <DeleteTransaction
+          state={state}
+          row={remove}
+          refresh={refresh}
+          close={() => setRemove(undefined)}
+          done={() => {
+            setRemove(undefined);
+            done("ux.transactionDeleted");
+            requestAnimationFrame(() =>
+              historyPanel.current?.focus({ preventScroll: true }),
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+type Impact = {
+  change: Record<string, number>;
+  recordedFundsChange: number;
+  warnings?: { essentials: number; emergency: number; goals: string[] };
+  billImpact?: {
+    before: { name: string; remaining: number };
+    after?: { remaining: number };
+  } | null;
+  next: Transaction;
+};
+const correction = (row: Transaction, revision: number) => ({
+  transactionId: row.id,
+  revision,
+  version: row.version,
+  description: row.description,
+  transactionDate: row.transaction_date,
+  category: row.category,
+  adaptive: true,
+});
+function ImpactView({ impact, state }: { impact: Impact; state: LiveState }) {
+  const extra = Math.max(0, -(impact.change.uncovered ?? 0));
+  return (
+    <div className="ux-impact">
+      {!!impact.recordedFundsChange && (
+        <p>
+          {t("ux.balanceChange", { amount: money(impact.recordedFundsChange) })}
+        </p>
+      )}
+      {!!extra && (
+        <p className="notice">
+          {t("ux.uncoveredNotice", { amount: money(extra) })}
+        </p>
+      )}
+      {!!impact.warnings?.essentials && (
+        <p>
+          {t("ux.essentialWarning", {
+            amount: money(impact.warnings.essentials),
+          })}
+        </p>
+      )}
+      {Object.entries(impact.change)
+        .filter(([k]) => k !== "uncovered")
+        .map(([k, n]) => (
+          <p key={k}>
+            {allocLabel(k, state)}:{" "}
+            <strong>
+              {n > 0 ? "+" : ""}
+              {money(n)}
+            </strong>
+          </p>
+        ))}
+      {!!impact.billImpact && (
+        <p>
+          {t("ux.billImpact", {
+            name: impact.billImpact.before.name,
+            amount: money(impact.billImpact.after?.remaining ?? 0),
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+function DeleteTransaction({
+  row,
+  state,
+  refresh,
+  done,
+  close,
+}: {
+  row: Transaction;
+  state: LiveState;
+  refresh: () => Promise<void>;
+  done: () => void;
+  close: () => void;
+}) {
+  const { busy, error, run, write } = useWrite(refresh, done);
+  const [impact, setImpact] = useState<Impact>(),
+    [previewError, setPreviewError] = useState("");
+  const payload = { ...correction(row, state.revision), void: true };
+  useEffect(() => {
+    let active = true;
+    setImpact(undefined);
+    setPreviewError("");
+    api<Impact>("/transactions/preview", payload)
+      .then((value) => {
+        if (active) setImpact(value);
+      })
+      .catch((e) => {
+        if (active) setPreviewError(code(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [row, state.revision]);
+  return (
+    <Sheet title={t("ux.deleteTransaction")} close={close} busy={busy}>
+      <p>{t("ux.deleteTransactionMessage")}</p>
+      {impact && <ImpactView impact={impact} state={state} />}
+      {!impact && !previewError && <p role="status">{t("ux.loading")}</p>}
+      <VError error={error || previewError} />
+      <div className="ux-actions">
+        <button className="button secondary" onClick={close} disabled={busy}>
+          {t("ux.cancel")}
+        </button>
+        <button
+          className="button ux-danger"
+          disabled={!impact || busy}
+          onClick={() =>
+            void run(() =>
+              write("/transactions/confirm", {
+                ...payload,
+                acceptImpact: true,
+                confirm: true,
+              }),
+            )
+          }
+        >
+          {busy ? t("ui.processing") : t("ux.delete")}
+        </button>
       </div>
-      <details>
-        <summary>{t("v2.moreFilters")}</summary>
-        <div className="form-grid">
-          {["from", "to", "min", "max"].map((k) => (
-            <VField key={k} label={k}>
-              <input
-                type={k === "from" || k === "to" ? "date" : "number"}
-                min={k === "min" || k === "max" ? 0 : undefined}
-                step="1"
-                value={filters[k as keyof typeof filters]}
-                onChange={(e) => filter(k, e.target.value)}
+    </Sheet>
+  );
+}
+
+const fundingKeys = ["essentials", "flexible", "unallocated", "emergency"];
+type Quote = {
+  funded: number;
+  unallocated: number;
+  uncovered: number;
+  revision: number;
+};
+export function TransactionSheet({
+  state,
+  edit,
+  initialKind = "expense",
+  initialAccount,
+  refresh,
+  close,
+  done,
+  onHelp,
+  standalone = false,
+}: {
+  state: LiveState;
+  edit?: Transaction;
+  initialKind?: "income" | "expense";
+  initialAccount?: string;
+  refresh: () => Promise<void>;
+  close: () => void;
+  done: () => void;
+  onHelp?: () => void;
+  standalone?: boolean;
+}) {
+  const [kind, setKind] = useState(
+    edit ? (edit.kind === "income" ? "income" : "expense") : initialKind,
+  );
+  const [amount, setAmount] = useState(String(edit?.amount ?? "")),
+    [description, setDescription] = useState(edit?.description ?? ""),
+    [category, setCategory] = useState(
+      edit?.category ?? (kind === "income" ? "salary" : "food"),
+    ),
+    [date, setDate] = useState(edit?.transaction_date ?? today());
+  const [override, setOverride] = useState(
+    edit
+      ? (Object.keys(edit.deltas).find(
+          (k) => k !== "uncovered" && edit.deltas[k] <= 0,
+        ) ?? "")
+      : "",
+  );
+  const [protectedOK, setProtectedOK] = useState(false),
+    [quote, setQuote] = useState<Quote>(),
+    [impact, setImpact] = useState<Impact>(),
+    [reviewed, setReviewed] = useState(false),
+    [accept, setAccept] = useState(false),
+    [income, setIncome] = useState<{ plan: Allocation; revision: number }>(),
+    [alloc, setAlloc] = useState<Record<string, number>>({}),
+    [custom, setCustom] = useState(false);
+  const { busy, error, run, write, setError } = useWrite(refresh, done);
+  const accounts = useAccounts(state.revision).data;
+  const [chosen, setChosen] = useState(
+    edit?.account_id ?? initialAccount ?? "",
+  );
+  // A card can pay for things but never receives income.
+  const selected = accounts?.accounts.find((a) => a.id === chosen);
+  const accountId =
+    selected && !(kind === "income" && isCredit(selected))
+      ? selected.id
+      : (accounts?.primaryId ?? "");
+  const funding = override || suggested(category),
+    linked = !!edit?.bill_instance_id;
+  const protectedSource =
+    funding === "emergency" || funding.startsWith("goal:");
+  const previousSource =
+    edit &&
+    Object.keys(edit.deltas).find(
+      (k) => k !== "uncovered" && edit.deltas[k] <= 0,
+    );
+  const changesFunding =
+    !edit || funding !== previousSource || Number(amount) !== edit.amount;
+  const eligibleGoal = (id: string) =>
+    state.goals.find(
+      (g) => g.id === id && g.status !== "deleted" && g.status !== "archived",
+    );
+  const fundingBody = {
+    envelope: funding.startsWith("goal:") ? "goal" : funding,
+    ...(funding.startsWith("goal:") ? { goalId: funding.slice(5) } : {}),
+  };
+  const incomeBody = {
+    amount: Number(amount),
+    source: description,
+    category,
+    transactionDate: date,
+    days: state.profile.horizonDays,
+  };
+  const available = income ? income.plan.total - (income.plan.covered ?? 0) : 0;
+  const unallocated = available - sum(Object.values(alloc));
+  const essentialWarning = income
+    ? Math.max(0, income.plan.essentials - (alloc.essentials ?? 0))
+    : 0;
+  const fromPlan = (p: Allocation): Record<string, number> => ({
+    essentials: p.essentials,
+    emergency: p.emergency,
+    flexible: p.flexible,
+    ...Object.fromEntries(p.goals.map((g) => [`goal:${g.id}`, g.amount])),
+  });
+  function clear() {
+    setQuote(undefined);
+    setImpact(undefined);
+    setReviewed(false);
+    setAccept(false);
+    setError("");
+  }
+  useEffect(() => {
+    clear();
+  }, [state.revision]);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    await run(async () => {
+      if (edit) {
+        const body = {
+          ...correction(edit, state.revision),
+          amount: Number(amount),
+          description,
+          category,
+          transactionDate: date,
+          ...(accountId && accountId !== edit.account_id ? { accountId } : {}),
+          ...(kind === "expense" && !linked && changesFunding
+            ? fundingBody
+            : {}),
+        };
+        if (!reviewed) {
+          const p = await api<Impact>("/transactions/preview", body);
+          setReviewed(true);
+          if (
+            (kind === "income" &&
+              (p.warnings?.essentials ||
+                p.warnings?.emergency ||
+                p.warnings?.goals.length)) ||
+            (p.change.uncovered ?? 0) < 0 ||
+            (kind === "expense" &&
+              changesFunding &&
+              (p.next.deltas.uncovered ?? 0) < 0)
+          ) {
+            setImpact(p);
+            return;
+          }
+        }
+        await write("/transactions/confirm", {
+          ...body,
+          confirm: true,
+          approveProtected: protectedOK,
+          acceptUncovered: accept,
+          acceptImpact: accept,
+        });
+      } else if (kind === "income") {
+        if (!income) {
+          const p = await api<{ plan: Allocation; revision: number }>(
+            "/income/preview",
+            incomeBody,
+          );
+          setIncome(p);
+          setAlloc(fromPlan(p.plan));
+          return;
+        }
+        await write("/income/confirm", {
+          ...incomeBody,
+          revision: income.revision,
+          allocations: alloc,
+          acknowledge: accept,
+          ...(accountId ? { accountId } : {}),
+        });
+      } else {
+        const p =
+          quote ??
+          (await api<Quote>("/expenses/preview", {
+            amount: Number(amount),
+            ...fundingBody,
+          }));
+        setQuote(p);
+        if (!quote && (p.unallocated || p.uncovered)) return;
+        await write("/movements", {
+          ...fundingBody,
+          amount: Number(amount),
+          note: description,
+          category,
+          transactionDate: date,
+          revision: p.revision,
+          adaptive: true,
+          approveProtected: protectedOK,
+          acceptUncovered: accept,
+          ...(accountId ? { accountId } : {}),
+        });
+      }
+    });
+  }
+  const list = kind === "income" ? incomes : expenses;
+  return (
+    <Sheet
+      standalone={standalone}
+      title={edit ? t("ux.editTransaction") : t("ux.addTransaction")}
+      close={close}
+      busy={busy}
+    >
+      <form onSubmit={submit} className="ux-form">
+        {!edit && !income && (
+          <div
+            className="ux-segment"
+            role="group"
+            aria-label={t("ux.transactionType")}
+          >
+            {(["expense", "income"] as const).map((k) => (
+              <button
+                type="button"
+                key={k}
+                aria-pressed={kind === k}
+                disabled={busy}
+                onClick={() => {
+                  setKind(k);
+                  setCategory(k === "income" ? "salary" : "food");
+                  setOverride("");
+                  setProtectedOK(false);
+                  clear();
+                }}
+              >
+                {t(`ui.${k}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        {!income ? (
+          <fieldset disabled={busy}>
+            <VField label="amount">
+              <Amount
+                value={amount}
+                onChange={(v) => {
+                  setAmount(v);
+                  clear();
+                }}
               />
             </VField>
-          ))}
-        </div>
-      </details>
-      {!data ? (
-        <p role="status">{t("v2.load")}</p>
-      ) : !data.transactions.length ? (
-        <p className="empty">{t("v2.empty")}</p>
-      ) : (
-        <div className="history">
-          {data.transactions.map((row: Transaction, i: number) => (
-            <div key={row.id}>
-              {(i === 0 ||
-                data.transactions[i - 1].transaction_date !==
-                  row.transaction_date) && (
-                <h3 className="transaction-date">
-                  {formatDate(row.transaction_date, locale)}
-                </h3>
-              )}
-              <div className="history-row">
-                <div>
-                  <strong>{row.description || t("v2.opening_balance")}</strong>
-                  <small>
-                    {t("v2." + row.kind)} · {t("v2." + row.category)}
-                    {row.estimated_date ? ` · ${t("v2.estimated")}` : ""}
-                  </small>
-                </div>
-                <strong>
-                  {row.kind === "expense"
-                    ? "−"
-                    : row.kind === "income"
-                      ? "+"
-                      : ""}
-                  {money(row.amount)}
-                </strong>
-                <button
-                  className="text-button"
-                  disabled={offline || busy}
-                  onClick={() => select(row)}
+            <div className="ux-two">
+              <VField label={kind === "income" ? "sourceCategory" : "category"}>
+                <select
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setProtectedOK(false);
+                    clear();
+                  }}
                 >
-                  {t("v2.edit")}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {data && (
-        <div className="month-control">
-          {offset > 0 && (
-            <button
-              className="button secondary"
-              onClick={() => setOffset((n) => Math.max(0, n - 100))}
-            >
-              {t("v2.previous")}
-            </button>
-          )}
-          {offset + 100 < data.total && (
-            <button
-              className="button secondary"
-              onClick={() => setOffset((n) => n + 100)}
-            >
-              {t("v2.loadMore")}
-            </button>
-          )}
-        </div>
-      )}
-      {selected && draft && (
-        <section className="correction below">
-          <h3>{t("v2.details")}</h3>
-          <form onSubmit={preview} onChange={() => setImpact(null)}>
-            <div className="form-grid">
-              {["income", "expense"].includes(selected.kind) && (
-                <>
-                  <VField label="type">
-                    <select
-                      value={draft.kind ?? selected.kind}
-                      onChange={(e) =>
-                        setDraft({ ...draft, kind: e.target.value })
-                      }
-                    >
-                      {["income", "expense"].map((k) => (
-                        <option key={k} value={k}>
-                          {t(`v2.${k}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </VField>
-                  {(draft.kind ?? selected.kind) === "expense" && (
-                    <VField label="envelope">
-                      <select
-                        defaultValue={
-                          Object.keys(selected.deltas).find(
-                            (k) => selected.deltas[k] < 0,
-                          ) ?? "essentials"
-                        }
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            envelope: e.target.value.startsWith("goal:")
-                              ? "goal"
-                              : e.target.value,
-                            ...(e.target.value.startsWith("goal:")
-                              ? { goalId: e.target.value.slice(5) }
-                              : { goalId: undefined }),
-                          })
-                        }
-                      >
-                        <EnvelopeOptions state={state} />
-                      </select>
-                    </VField>
+                  {(list.includes(category) ? list : [category, ...list]).map(
+                    (k) => (
+                      <option key={k} value={k}>
+                        {t(`v2.${k}`)}
+                      </option>
+                    ),
                   )}
-                </>
-              )}
-              <VField label="description">
-                <input
-                  maxLength={160}
-                  value={draft.description}
-                  onChange={(e) =>
-                    setDraft({ ...draft, description: e.target.value })
-                  }
-                />
+                </select>
               </VField>
               <VField label="date">
                 <input
                   type="date"
                   max={today()}
+                  value={date}
                   required
-                  value={draft.transactionDate}
-                  onChange={(e) =>
-                    setDraft({ ...draft, transactionDate: e.target.value })
-                  }
-                />
-              </VField>
-              <VField label="category">
-                <select
-                  value={draft.category}
-                  onChange={(e) =>
-                    setDraft({ ...draft, category: e.target.value })
-                  }
-                >
-                  {categories.map((k) => (
-                    <option key={k} value={k}>
-                      {t("v2." + k)}
-                    </option>
-                  ))}
-                </select>
-              </VField>
-              <VField label="amount">
-                <input
-                  type="number"
-                  step="1"
-                  min="1"
-                  max="1000000000000"
-                  required
-                  disabled={!["income", "expense"].includes(selected.kind)}
-                  value={draft.amount ?? selected.amount}
-                  onChange={(e) =>
-                    setDraft({ ...draft, amount: Number(e.target.value) })
-                  }
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    clear();
+                  }}
                 />
               </VField>
             </div>
-            <label className="consent">
+            <VField label="optionalDescription">
               <input
-                type="checkbox"
-                checked={draft.void}
-                onChange={(e) => setDraft({ ...draft, void: e.target.checked })}
+                maxLength={160}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  clear();
+                }}
               />
-              {t("v2.void")}
-            </label>
-            <p className="fine">{t("v2.impactNote")}</p>
-            <button className="button secondary" disabled={busy || offline}>
-              {t("v2.preview")}
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setSelected(null)}
-            >
-              {t("v2.cancel")}
-            </button>
-          </form>
-          {impact && (
-            <div className="notice good">
-              <strong>
-                {t("v2.impact")}: {money(impact.recordedFundsChange)}
-              </strong>
-              <dl>
-                {Object.entries(impact.change).map(([key, value]) => (
-                  <div key={key}>
-                    <dt>
-                      {key.startsWith("goal:")
-                        ? state.goals.find((g) => "goal:" + g.id === key)?.name
-                        : t("v2." + key)}
-                    </dt>
-                    <dd>{money(value as number)}</dd>
-                  </div>
-                ))}
-              </dl>
-              {impact.billImpact && (
-                <div>
-                  <strong>{impact.billImpact.before.name}</strong>
-                  {["reserved", "paid", "remaining"].map((key) => (
-                    <p key={key}>
-                      {t(`v2.${key}`)}: {money(impact.billImpact.before[key])} →{" "}
-                      {money(impact.billImpact.after[key])}
-                    </p>
-                  ))}
-                </div>
+            </VField>
+            {accounts &&
+              accounts.accounts.some(
+                (x) => !x.archived || x.id === accountId,
+              ) && (
+                <AccountPicker
+                  accounts={accounts.accounts}
+                  value={accountId}
+                  purpose={kind}
+                  onChange={(id) => {
+                    setChosen(id);
+                    clear();
+                  }}
+                />
               )}
-              <p>{t("v2.review")}</p>
+            {kind === "expense" && !linked && (
+              <>
+                <details
+                  className="acct-counts"
+                  open={protectedSource || !!override}
+                >
+                  <summary>
+                    <span>
+                      {t("acct.countsAgainst", {
+                        name: allocLabel(funding, state),
+                      })}
+                    </span>
+                    <span className="acct-counts-change">
+                      {t("acct.change")}
+                    </span>
+                  </summary>
+                  <VField label="funding">
+                    <select
+                      value={override}
+                      onChange={(e) => {
+                        setOverride(e.target.value);
+                        setProtectedOK(false);
+                        clear();
+                      }}
+                    >
+                      <option value="">
+                        {t("ux.suggestedFunding", {
+                          name: allocLabel(suggested(category), state),
+                        })}
+                      </option>
+                      {fundingKeys.map((k) => (
+                        <option key={k} value={k}>
+                          {allocLabel(k, state)} ·{" "}
+                          {money(
+                            state.balances[k as keyof LiveState["balances"]] ??
+                              0,
+                          )}
+                        </option>
+                      ))}
+                      {state.goals
+                        .filter((g) => eligibleGoal(g.id))
+                        .map((g) => (
+                          <option key={g.id} value={`goal:${g.id}`}>
+                            {g.name} · {money(g.saved)}
+                          </option>
+                        ))}
+                      {!!override.startsWith("goal:") &&
+                        !eligibleGoal(override.slice(5)) && (
+                          <option value={override}>
+                            {allocLabel(override, state)}
+                          </option>
+                        )}
+                    </select>
+                  </VField>
+                  <p className="fine">{t("ux.fundingExplanation")}</p>
+                </details>
+                {protectedSource && changesFunding && (
+                  <label className="consent">
+                    <input
+                      type="checkbox"
+                      checked={protectedOK}
+                      onChange={(e) => setProtectedOK(e.target.checked)}
+                      required
+                    />
+                    {t("ux.approveSavings", {
+                      name: allocLabel(funding, state),
+                    })}
+                  </label>
+                )}
+              </>
+            )}
+          </fieldset>
+        ) : (
+          <fieldset disabled={busy}>
+            <h3>{t("ux.incomePlan")}</h3>
+            <p className="muted">
+              {t("ux.incomePlanHelp", { amount: money(Number(amount)) })}
+            </p>
+            {!!income.plan.covered && (
+              <p className="notice">
+                {t("ux.coveredFirst", { amount: money(income.plan.covered) })}
+              </p>
+            )}
+            <div className="ux-quiet-actions">
               <button
-                className="button primary"
-                disabled={busy || offline}
-                onClick={confirm}
+                type="button"
+                className="text-button"
+                onClick={() => setCustom(!custom)}
               >
-                {t("v2.confirm")}
+                {t(custom ? "ux.hideAmounts" : "ux.customize")}
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setAlloc(fromPlan(income.plan));
+                  setAccept(false);
+                }}
+              >
+                {t("ux.restoreRecommendation")}
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setAlloc({});
+                  setAccept(false);
+                }}
+              >
+                {t("ux.leaveUnallocated")}
               </button>
             </div>
-          )}
-          <details>
-            <summary>
-              {t("v2.revisions")} ({revisions.length})
-            </summary>
-            {revisions.map((r, i) => (
-              <p key={i}>
-                {formatDate(r.created_at, locale)} · {money(r.before.amount)} →{" "}
-                {money(r.after.amount)}
+            <ul className="ux-lines">
+              {Object.keys(fromPlan(income.plan)).map((key) => (
+                <li key={key}>
+                  {custom ? (
+                    <label className="field ux-inline-field">
+                      <span>
+                        {allocLabel(key, state)}{" "}
+                        <small>
+                          {t("ux.recommendedAmount", {
+                            amount: money(fromPlan(income.plan)[key]),
+                          })}
+                        </small>
+                      </span>
+                      <Amount
+                        min={0}
+                        value={alloc[key] ?? 0}
+                        onChange={(v) => {
+                          setAlloc({ ...alloc, [key]: Number(v) });
+                          setAccept(false);
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <>
+                      <span>{allocLabel(key, state)}</span>
+                      <strong>{money(alloc[key] ?? 0)}</strong>
+                    </>
+                  )}
+                </li>
+              ))}
+              <li>
+                <span>{t("ux.totalAllocated")}</span>
+                <strong>{money(available - unallocated)}</strong>
+              </li>
+              <li>
+                <span>{t("v2.unallocated")}</span>
+                <strong>{money(unallocated)}</strong>
+              </li>
+            </ul>
+            {income.plan.essentialNeed > (alloc.essentials ?? 0) && (
+              <p className="notice">
+                {t("ux.essentialGap", {
+                  amount: money(
+                    income.plan.essentialNeed - (alloc.essentials ?? 0),
+                  ),
+                })}
               </p>
-            ))}
-          </details>
-        </section>
-      )}
-      <TransferForm {...{ state, refresh, offline }} />
-    </section>
+            )}
+            {unallocated < 0 && <VError error="ALLOCATION_EXCEEDS_FUNDS" />}
+          </fieldset>
+        )}
+        {quote && (quote.unallocated > 0 || quote.uncovered > 0) && (
+          <div className="ux-impact" role="status">
+            {!!quote.unallocated && (
+              <p>
+                {t("ux.useUnallocated", { amount: money(quote.unallocated) })}
+              </p>
+            )}
+            {!!quote.uncovered && (
+              <p className="notice">
+                {t("ux.uncoveredNotice", { amount: money(quote.uncovered) })}
+              </p>
+            )}
+          </div>
+        )}
+        {impact && <ImpactView impact={impact} state={state} />}
+        {(impact || (quote?.uncovered ?? 0) > 0 || essentialWarning > 0) && (
+          <label className="consent">
+            <input
+              type="checkbox"
+              checked={accept}
+              onChange={(e) => setAccept(e.target.checked)}
+              required
+            />
+            {t("ux.acceptImpact")}
+          </label>
+        )}
+        <VError error={error} />
+        {onHelp &&
+          (!!quote?.uncovered ||
+            (impact?.change.uncovered ?? 0) < 0 ||
+            error === "RESERVED_FUNDS" ||
+            error === "RECONCILIATION_REQUIRED") && (
+            <button type="button" className="text-button" onClick={onHelp}>
+              {t("ux.adjustAllocation")}
+            </button>
+          )}
+        <div className="ux-actions">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => {
+              if (income) {
+                setIncome(undefined);
+                clear();
+              } else close();
+            }}
+          >
+            {t(income ? "ux.back" : "ux.cancel")}
+          </button>
+          <button
+            className="button primary"
+            disabled={busy || (!!income && unallocated < 0)}
+          >
+            {busy
+              ? t("ui.processing")
+              : edit
+                ? t("ui.save_changes")
+                : !income && kind === "income"
+                  ? t("ux.previewAllocation")
+                  : t("ux.saveTransaction")}
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
-function TransferForm({ state, refresh, offline }: Props) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const [id, setId] = useState(crypto.randomUUID());
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget,
-      f = new FormData(form);
-    setBusy(true);
-    setError("");
-    try {
-      await api("/transfers", {
-        from: f.get("from"),
-        to: f.get("to"),
-        amount: Number(f.get("amount")),
-        note: f.get("note"),
-        transactionDate: f.get("date"),
-        commandId: id,
-      });
-      await refresh();
-      setId(crypto.randomUUID());
-      form.reset();
-    } catch (e) {
-      setError(code(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <details className="below">
-      <summary>{t("v2.transfer")}</summary>
-      <form onSubmit={submit} onChange={() => setId(crypto.randomUUID())}>
-        <div className="form-grid">
-          <VField label="source">
-            <select name="from">
-              <EnvelopeOptions state={state} />
-            </select>
-          </VField>
-          <VField label="destination">
-            <select name="to" defaultValue="emergency">
-              <EnvelopeOptions state={state} />
-            </select>
-          </VField>
-          <VField label="amount">
-            <input
-              name="amount"
-              type="number"
-              min="1"
-              step="1"
-              max="1000000000000"
-              required
-            />
-          </VField>
-          <VField label="date">
-            <input
-              name="date"
-              type="date"
-              defaultValue={today()}
-              max={today()}
-              required
-            />
-          </VField>
-          <VField label="description">
-            <input name="note" maxLength={160} required />
-          </VField>
-        </div>
-        <VError error={error} />
-        <button className="button secondary" disabled={busy || offline}>
-          {t("v2.confirm")}
-        </button>
-      </form>
-    </details>
+
+export function RoutedTransactionEditor({
+  id,
+  ...props
+}: {
+  id: string;
+  state: LiveState;
+  refresh: () => Promise<void>;
+  close: () => void;
+  done: () => void;
+  onHelp: () => void;
+}) {
+  const [result, setResult] = useState<{ row?: Transaction; error?: string }>();
+  useEffect(() => {
+    let live = true;
+    api<{ transaction: Transaction }>(`/transactions/${id}`).then(
+      ({ transaction: row }) => {
+        if (live)
+          setResult(
+            row.voided || !["income", "expense"].includes(row.kind)
+              ? { error: "NOT_FOUND" }
+              : { row },
+          );
+      },
+      (e) => {
+        if (live) setResult({ error: code(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return result?.row ? (
+    <TransactionSheet standalone edit={result.row} {...props} />
+  ) : (
+    <section className="panel">
+      {result?.error ? (
+        <VError error={result.error} />
+      ) : (
+        <p role="status">{t("ux.loading")}</p>
+      )}
+    </section>
   );
 }

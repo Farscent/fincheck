@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { ports } from "./shared/config.ts";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,17 @@ export default defineConfig(() => {
   // Reading Vite-only mode files here would let the proxy diverge from the API.
   const { apiPort, webPort } = ports(process.env);
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
+    resolve: { alias: { "@": resolve("src") } },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            renderer: ["react", "react-dom", "react-dom/client"],
+          },
+        },
+      },
+    },
     // Explicit config prevents esbuild searching restricted ancestor directories on Windows.
     optimizeDeps: {
       esbuildOptions: {

@@ -1,5 +1,5 @@
 // Only cache public shell assets. Never intercept API or private responses.
-const CACHE = "fincheck-shell-v5";
+const CACHE = "fincheck-shell-v9";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {

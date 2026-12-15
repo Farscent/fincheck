@@ -141,22 +141,32 @@ test("locale preferences, simulations and goal updates preserve financial data a
       cookie,
       "en-US",
     );
-    assert.equal(denied.data.error.code, "AI_CONSENT_REQUIRED");
-    assert.match(denied.data.error.message, /consent/);
+    assert.equal(denied.data.error.code, "PERSONAL_CONTEXT_REQUIRED");
+    assert.match(
+      denied.data.error.message,
+      /Allow access to your account records/,
+    );
     const fallback = await app.request(
       "/api/copilot",
       { question: "What should I do?", consent: true, locale: "en-US" },
       cookie,
     );
     assert.equal(fallback.data.mode, "local");
-    assert.match(fallback.data.answer, /Start by/);
+    assert.equal(fallback.data.noticeKey, "suggestionNotice");
+    assert.match(fallback.data.answer, /Make Rp3 million last the month/);
+    assert.ok(
+      fallback.data.links.some(
+        (link: { href: string }) =>
+          link.href === "/learn/course/last-the-month",
+      ),
+    );
     const unavailable = await app.request(
       "/api/entries/interpret",
       { text: "Dapat 5 juta", consent: true },
       cookie,
     );
-    assert.equal(unavailable.status, 503);
-    assert.equal(unavailable.data.error.code, "AI_UNAVAILABLE");
+    assert.equal(unavailable.status, 410);
+    assert.equal(unavailable.data.error.code, "FEATURE_RETIRED");
     const missing = await app.request(
       "/api/missing",
       undefined,
@@ -239,173 +249,31 @@ test("malformed requests, oversized bodies and unexpected backend exceptions alw
     await app.close();
   }
 });
-test("Qwen language, natural-language drafts and allowlisted simulation tools cannot mutate money", async () => {
-  const sent: any[] = [];
-  let mode = "interpret",
-    step = 0;
-  const providerFetch = (async (_url: unknown, init: RequestInit) => {
-    const body = JSON.parse(init.body as string);
-    sent.push(body);
-    if (mode === "interpret")
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                kind: "income",
-                amount: 5_000_000,
-                note: "Proyek desain",
-                days: 30,
-              }),
-            },
-          },
-        ],
-      });
-    if (mode === "empty")
-      return new Response("", {
-        headers: { "Content-Type": "application/json" },
-      });
-    if (mode === "html")
-      return new Response("<html>error</html>", {
-        headers: { "Content-Type": "text/html" },
-      });
-    if (mode === "unclear")
-      return Response.json({
-        choices: [{ message: { content: '{"unclear":true}' } }],
-      });
-    if (mode === "bad-tool")
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: null,
-              tool_calls: [
-                {
-                  id: "bad",
-                  type: "function",
-                  function: { name: "transfer_money", arguments: "{}" },
-                },
-              ],
-            },
-          },
-        ],
-      });
-    if (step++ === 0)
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: null,
-              tool_calls: [
-                {
-                  id: "simulation-1",
-                  type: "function",
-                  function: {
-                    name: "simulate_income",
-                    arguments: JSON.stringify({ amount: 5_000_000, days: 30 }),
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
-    return Response.json({
-      choices: [
-        {
-          message: {
-            content:
-              "Your essential expenses come first. This simulation does not change your balances.",
-          },
-        },
-      ],
-    });
-  }) as typeof fetch;
-  const app = await start({ qwenKey: "fake-key", providerFetch });
+test("legacy assistant remains local and leaves account records intact", async () => {
+  const app = await start();
   try {
-    const a = await app.request("/api/auth/register", {
-      name: "Secret name",
-      email: "tools@example.com",
-      password: "LongPassword123",
+    const user = await app.request("/api/auth/register", {
+      name: "Legacy User",
+      email: "legacy@example.invalid",
+      password: "OnlyDisposable123!",
     });
-    const cookie = a.cookie;
-    await app.request(
-      "/api/goals",
-      {
-        name: "Private goal name",
-        target: 5_000_000,
-        deadline: "2099-12-31",
-        priority: 1,
-        commandId: randomUUID(),
-      },
-      cookie,
-    );
-    const before = (await app.request("/api/state", undefined, cookie)).data;
-    const draft = await app.request(
-      "/api/entries/interpret",
-      {
-        text: "Dapat proyek 5 juta untuk 30 hari",
-        consent: true,
-        locale: "en-US",
-      },
-      cookie,
-    );
-    assert.equal(draft.status, 200);
-    assert.equal(draft.data.draft.amount, 5_000_000);
-    assert.equal(draft.data.requiresConfirmation, true);
-    assert.match(sent[0].messages[0].content, /en-US/);
-    mode = "tools";
+    assert.equal(user.status, 201);
+    const before = (await app.request("/api/state", undefined, user.cookie))
+      .data;
     const answer = await app.request(
       "/api/copilot",
       {
-        question: "Bagaimana jika dapat 5 juta?",
+        question: "Can I afford a purchase?",
         consent: true,
         locale: "en-US",
       },
-      cookie,
+      user.cookie,
     );
-    assert.equal(answer.data.mode, "qwen");
-    assert.equal(answer.data.simulation.total, 5_000_000);
-    assert.match(sent[1].messages[0].content, /natural English/);
-    assert.match(sent[1].messages[0].content, /explicitly asks/);
-    assert.ok(!JSON.stringify(sent.slice(1)).includes("Secret name"));
-    assert.equal(sent[2].tool_choice, "none");
-    const after = (await app.request("/api/state", undefined, cookie)).data;
-    assert.equal(after.revision, before.revision);
-    assert.deepEqual(after.balances, before.balances);
-    assert.deepEqual(after.events, before.events);
-    assert.ok(
-      !JSON.stringify(sent).includes("Private goal name"),
-      "simulation tool responses also omit goal names",
-    );
-    for (const variant of ["empty", "html"]) {
-      mode = variant;
-      const fallback = await app.request(
-        "/api/copilot",
-        { question: "Why?", consent: true, locale: "en-US" },
-        cookie,
-      );
-      assert.equal(fallback.data.mode, "local");
-      assert.match(fallback.data.notice, /unavailable/);
-    }
-    mode = "unclear";
-    const unclear = await app.request(
-      "/api/entries/interpret",
-      { text: "Ada penghasilan", consent: true, locale: "en-US" },
-      cookie,
-    );
-    assert.equal(unclear.status, 422);
-    assert.equal(unclear.data.error.code, "AI_INTERPRETATION_UNCLEAR");
-    mode = "bad-tool";
-    const unsafe = await app.request(
-      "/api/copilot",
-      { question: "Transfer?", consent: true, locale: "en-US" },
-      cookie,
-    );
-    assert.equal(unsafe.data.mode, "local");
+    assert.equal(answer.status, 200);
+    assert.equal(answer.data.mode, "local");
     assert.deepEqual(
-      (await app.request("/api/state", undefined, cookie)).data.balances,
-      before.balances,
+      (await app.request("/api/state", undefined, user.cookie)).data,
+      before,
     );
   } finally {
     await app.close();

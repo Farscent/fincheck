@@ -3,27 +3,36 @@ import en from "./locales/en/education-v2.json";
 import type { Locale } from "./locale.ts";
 import type { Snapshot } from "./finance.ts";
 
+export const ojkPlanningBook = {
+  institution: "Otoritas Jasa Keuangan",
+  title: "Buku 9 – Perencanaan Keuangan",
+  url: "https://sikapiuangmu.ojk.go.id/FrontEnd/LiterasiPerguruanTinggi/assets/pdf/Buku%209%20-%20Perencanaan%20Keuangan.pdf",
+  published: "2019",
+  accessed: "2026-12-08",
+  status: "verified",
+} as const;
+
 export const educationDefinitions = [
   {
     id: "cashflow",
     path: "foundations",
     minutes: 5,
     next: "needs",
-    sources: ["wb-capability", "ojk-household"],
+    sources: ["ojk-book9-cashflow", "wb-capability", "ojk-household"],
   },
   {
     id: "needs",
     path: "foundations",
     minutes: 4,
     next: "buffer",
-    sources: ["wb-capability", "ojk-household"],
+    sources: ["ojk-book9-needs", "wb-capability", "ojk-household"],
   },
   {
     id: "buffer",
     path: "resilience",
     minutes: 5,
     next: "irregular",
-    sources: ["wb-capability", "ojk-household"],
+    sources: ["ojk-book9-liquidity", "wb-capability", "ojk-household"],
   },
   {
     id: "irregular",
@@ -76,6 +85,24 @@ export const educationDefinitions = [
   },
 ] as const;
 export const educationSources = [
+  {
+    ...ojkPlanningBook,
+    id: "ojk-book9-cashflow",
+    url: ojkPlanningBook.url + "#page=31",
+    scope: "Printed pages 31–32, recording and reviewing cash flow.",
+  },
+  {
+    ...ojkPlanningBook,
+    id: "ojk-book9-needs",
+    url: ojkPlanningBook.url + "#page=19",
+    scope: "Printed pages 19–22, needs and wants.",
+  },
+  {
+    ...ojkPlanningBook,
+    id: "ojk-book9-liquidity",
+    url: ojkPlanningBook.url + "#page=34",
+    scope: "Printed pages 34–35, liquidity and emergency reserves.",
+  },
   {
     id: "wb-capability",
     institution: "World Bank",
@@ -147,16 +174,25 @@ export function getEducationCatalog(locale: Locale = "id-ID") {
 }
 export function recommendations(
   state: Snapshot,
-  context: { negativeCashFlow?: boolean; unfundedBills?: number } = {},
+  context: {
+    negativeCashFlow?: boolean;
+    unfundedBills?: number;
+    completed?: string[];
+  } = {},
 ) {
+  const done = new Set(context.completed ?? []);
   const result: string[] = [];
   if (context.negativeCashFlow) result.push("cashflow");
   if (context.unfundedBills) result.push("bills");
-  if (state.balances.emergency < state.profile.monthlyEssentials)
+  if (
+    state.profile.monthlyEssentials > 0 &&
+    state.balances.emergency < state.profile.monthlyEssentials
+  )
     result.push("buffer");
   if (state.profile.incomeType === "irregular") result.push("irregular");
   if (state.goals.some((g) => g.saved < g.target)) result.push("goals");
-  return [...new Set([...result, "needs", "safety"])];
+  result.push("needs", "safety");
+  return [...new Set(result)].filter((id) => !done.has(id));
 }
 // Illustrative calculations, never account mutations or investment forecasts.
 export function educationCalculation(kind: string, a: number, b: number) {

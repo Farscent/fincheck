@@ -7,6 +7,7 @@ import {
 } from "../shared/finance.ts";
 import { period, today } from "../shared/dates.ts";
 import { DomainError } from "./domain.ts";
+import { accountsConsistent, primaryAccountId } from "./account-store.ts";
 export type Deltas = Record<string, number>;
 export type Transaction = {
   id: string;
@@ -26,10 +27,13 @@ export type Transaction = {
   plan?: Allocation;
   bill_instance_id: string | null;
   reservation_used?: number;
+  /** Where the money physically sits. Null only for zero-sum internal activity. */
+  account_id?: string | null;
 };
 export function vector(state: Snapshot): Deltas {
   return {
     ...state.balances,
+    uncovered: -(state.uncovered ?? 0),
     ...Object.fromEntries(state.goals.map((g) => ["goal:" + g.id, g.saved])),
   };
 }
@@ -44,23 +48,30 @@ export function difference(after: Deltas, before: Deltas): Deltas {
 export function applyDeltas(state: Snapshot, deltas: Deltas) {
   for (const [key, value] of Object.entries(deltas)) {
     if (!Number.isSafeInteger(value)) throw new DomainError("VALIDATION_ERROR");
-    if (key.startsWith("goal:")) {
+    if (value === 0) continue;
+    if (key === "uncovered") {
+      const amount = (state.uncovered ?? 0) - value;
+      if (!Number.isSafeInteger(amount) || amount < 0)
+        throw new DomainError("RECONCILIATION_REQUIRED", 409);
+      state.uncovered = amount;
+    } else if (key.startsWith("goal:")) {
       const goal = state.goals.find((g) => g.id === key.slice(5));
-      if (!goal) throw new DomainError("GOAL_NOT_FOUND", 404);
+      if (!goal || (value > 0 && goal.status === "deleted"))
+        throw new DomainError("GOAL_NOT_FOUND", 404);
       if (goal.saved + value < 0)
         throw new DomainError("RECONCILIATION_REQUIRED", 409);
       if (goal.saved + value > MAX_MONEY)
         throw new DomainError("BALANCE_LIMIT");
       goal.saved += value;
     } else {
-      if (!["essentials", "emergency", "flexible"].includes(key))
+      if (!["essentials", "emergency", "flexible", "unallocated"].includes(key))
         throw new DomainError("VALIDATION_ERROR");
       const envelope = key as keyof Snapshot["balances"];
-      if (state.balances[envelope] + value < 0)
+      const balance = state.balances[envelope] ?? 0;
+      if (balance + value < 0)
         throw new DomainError("RECONCILIATION_REQUIRED", 409);
-      if (state.balances[envelope] + value > MAX_MONEY)
-        throw new DomainError("BALANCE_LIMIT");
-      state.balances[envelope] += value;
+      if (balance + value > MAX_MONEY) throw new DomainError("BALANCE_LIMIT");
+      state.balances[envelope] = balance + value;
     }
   }
 }
@@ -69,7 +80,7 @@ export function insertTransaction(
   transaction: Omit<Transaction, "version" | "voided">,
 ) {
   db.prepare(
-    "INSERT INTO transactions(id,user_id,event_id,kind,amount,description,category,transaction_date,created_at,updated_at,estimated_date,voided,version,deltas,plan,bill_instance_id,reservation_used) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?)",
+    "INSERT INTO transactions(id,user_id,event_id,kind,amount,description,category,transaction_date,created_at,updated_at,estimated_date,voided,version,deltas,plan,bill_instance_id,reservation_used,account_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?,?)",
   ).run(
     transaction.id,
     transaction.user_id,
@@ -86,6 +97,7 @@ export function insertTransaction(
     transaction.plan ? JSON.stringify(transaction.plan) : null,
     transaction.bill_instance_id,
     transaction.reservation_used ?? 0,
+    transaction.account_id ?? null,
   );
 }
 export function transactions(db: DatabaseSync, userId: string): Transaction[] {
@@ -118,6 +130,12 @@ export function migrateLedger(db: DatabaseSync) {
     db.exec(
       "ALTER TABLE transactions ADD COLUMN reservation_used INTEGER NOT NULL DEFAULT 0",
     );
+  if (
+    !(
+      db.prepare("PRAGMA table_info(transactions)").all() as { name: string }[]
+    ).some((column) => column.name === "account_id")
+  )
+    db.exec("ALTER TABLE transactions ADD COLUMN account_id TEXT");
   db.exec("BEGIN IMMEDIATE");
   try {
     for (const account of db
@@ -232,15 +250,27 @@ export function recordFinancialCommand(
   at: string,
 ) {
   const deltas = difference(vector(after), vector(before));
-  if (!["income", "movement", "transfer", "profile"].includes(kind)) return;
+  if (
+    ![
+      "income",
+      "movement",
+      "transfer",
+      "profile",
+      "allocation",
+      "goal-funds",
+      "goal-status",
+      "account-open",
+    ].includes(kind)
+  )
+    return;
   const total = sum(deltas);
-  if (kind === "profile" && total === 0) return;
+  if (!Object.keys(deltas).length) return;
   const type =
     kind === "income"
       ? "income"
       : kind === "movement"
         ? "expense"
-        : kind === "transfer"
+        : kind !== "profile" && kind !== "account-open"
           ? "transfer"
           : "adjustment";
   const transactionDate = body.transactionDate ?? today();
@@ -250,7 +280,15 @@ export function recordFinancialCommand(
     event_id: eventId,
     kind: type,
     amount:
-      type === "expense" ? -total : type === "transfer" ? body.amount : total,
+      type === "expense"
+        ? -total
+        : type === "transfer"
+          ? sum(
+              Object.fromEntries(
+                Object.entries(deltas).filter(([, n]) => n > 0),
+              ),
+            )
+          : total,
     description: payload.source ?? payload.note ?? "",
     category:
       body.category ??
@@ -263,10 +301,15 @@ export function recordFinancialCommand(
     created_at: at,
     updated_at: at,
     estimated_date: 0,
-    deltas,
+    deltas:
+      type === "expense" && payload.funding
+        ? { [payload.funding]: deltas[payload.funding] ?? 0, ...deltas }
+        : deltas,
     plan: payload.plan,
     bill_instance_id: body.billInstanceId ?? null,
     reservation_used: payload.reservationUsed ?? 0,
+    account_id:
+      payload.accountId ?? (total !== 0 ? primaryAccountId(db, userId) : null),
   });
 }
 export function monthlySummary(
@@ -386,5 +429,7 @@ export function assertLedger(
     for (const [key, n] of Object.entries(row.deltas))
       net[key] = (net[key] ?? 0) + n;
   if (Object.keys(difference(vector(state), net)).length)
+    throw new DomainError("LEDGER_MISMATCH", 409);
+  if (!accountsConsistent(db, userId))
     throw new DomainError("LEDGER_MISMATCH", 409);
 }

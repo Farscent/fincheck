@@ -9,9 +9,9 @@ A single Render/Railway/VPS/container service with a durable volume mounted at `
 - `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT` supplied by the host, durable `DATABASE_PATH=/app/data/ruang.sqlite`.
 - `COOKIE_SECURE=true` behind HTTPS. `TRUST_PROXY=true` only when exactly one trusted proxy sits in front of the service and direct public access is blocked. Never blindly trust arbitrary proxy headers.
 - `PUBLIC_ORIGIN=https://your-domain` for email links. Keep browser/API on that origin. CORS remains closed; writes enforce JSON, same-site cookies, origin and fetch metadata.
-- Hosted Qwen requires `QWEN_PROVIDER=dashscope`, the exact workspace-compatible HTTPS base URL, a permitted `QWEN_MODEL`, and `QWEN_API_KEY` or legacy `DASHSCOPE_API_KEY`. Credentials remain server-only.
+- Keep FINCHECK_REGISTRATION=closed for the public demo. Production defaults to closed. Set FINCHECK_REGISTRATION=open only after signup, recovery, privacy and operational controls have been reviewed.
 - Email uses a verified Resend sender: `MAIL_API_KEY`, `MAIL_FROM`, `PUBLIC_ORIGIN`. Set `REQUIRE_EMAIL_VERIFICATION=true` only with delivery configured. Without mail configuration the app returns localized `MAIL_UNAVAILABLE`; it does not claim to send links. Sender verification, actual delivery, spam handling and DNS have not been verified.
-- Demo simulations remain unsaved illustrative inputs, not production records.
+- Demo workspaces have per-visitor in-memory SQLite databases and separate cookies. They expire after two hours and are cleared on restart. They never touch the persistent ledger.
 
 Build/run: `npm ci --include=dev`, `npm run build`, `npm start`. Build dependencies must be installed even if the host sets NODE_ENV=production. After building, `npm prune --omit=dev` is optional; the runtime tsx dependency remains installed. `npm run dev` starts Vite and API together for development, not public production use. Health: `GET /api/health` returns a consistent JSON envelope and checks SQLite responsiveness. No hardcoded localhost API URL enters the production client; requests use `/api` on the current origin.
 
@@ -26,10 +26,39 @@ Operator policy to configure: nightly backups; retain 7 daily, 4 weekly and 3 mo
 Restore procedure: stop all writers, preserve the current database plus WAL/SHM as an incident snapshot, inspect the backup using SQLite `PRAGMA integrity_check`, restore to a new test path, start an isolated server with that DATABASE_PATH, verify account isolation and monthly reconciliation, then explicitly schedule a production cutover. Never merge arbitrary live WAL/SHM files with a restored main file. Tests restore and inspect only disposable databases. No destructive production restore was attempted.
 
 ## Monitoring
-Configure an external HTTPS uptime probe for `/api/health`, log collection and alerts on 5xx rates, request latency, restart loops, storage usage and backup failures. API errors log JSON request ID, status and latency. AI failure logs contain codes/status, not conversations or financial histories; in-process counters track request/error/latency totals and AI failures. Those counters are not an authenticated production metrics service. Provider connectivity probe is authenticated (`/api/ai/status`) and does not establish inference correctness. No hosted monitoring or alert delivery is claimed operational.
+Configure an external HTTPS uptime probe for `/api/health`, log collection and alerts on 5xx rates, request latency, restart loops, storage usage and backup failures. API errors log JSON request ID, status and latency. In-process counters track request/error/latency totals. They are not a production metrics service. No hosted monitoring or alert delivery is claimed operational.
 
-Do not log request bodies, reset links, tokens, financial amounts or conversation text. Restrict database and backup permissions; storage encryption and retention are operator responsibilities. A cloud backend's localhost cannot reach a developer laptop's Ollama. Keep local inference loopback-only; use hosted Qwen for public deployment unless a separately secured inference service has been reviewed.
+Do not log request bodies, reset links, tokens, financial amounts or conversation text. Restrict database and backup permissions; storage encryption and retention are operator responsibilities.
 
 Mail API format was checked against https://resend.com/docs/api-reference/emails/send-email on 2026-12-01. This verifies the documented request shape, not delivery or a configured sender. `tsx` is a runtime dependency because the production server runs TypeScript; production dependency installation must retain it.
 
 Public recovery-link requests acknowledge generically before mail transport work, preventing transport timing/outage responses from identifying registered addresses. Delivery tasks are currently in-process and can be lost on a restart; use a durable mail queue and delivery monitoring for public production. No live delivery is claimed.
+
+## Source-linked Assistant deployment
+
+The server keeps the public vectors in a separate SQLite file under `FINCHECK_KNOWLEDGE_DIR` (default `./data/knowledge`). The corpus and encoder versions determine the filename. The in-process bilingual TF-IDF encoder can build it on startup without network access or any pretrained-model download. Query vectors live only for the request. If the index directory is unavailable, the server logs a status message and continues with keyword search. The ledger does not share this file or its schema.
+
+Ask FinCheck uses API version 4, no-store JSON and session/consent checks. The draft and old provider-status endpoints return HTTP 410. The legacy Assistant endpoint retains deterministic replies. No provider service, model or credential is needed.
+
+## Render deployment sequence
+
+1. Confirm an authorized Render workspace, repository access and approval for a web service with a persistent disk. Push the reviewed release to an approved branch. Only connect that branch.
+2. Create one Docker web service and use the checked-in Dockerfile/CMD. Configure health path /api/health and keep the HTTPS endpoint single-origin.
+3. Attach a writable disk mounted at /app/data. Set DATABASE_PATH=/app/data/ruang.sqlite and FINCHECK_KNOWLEDGE_DIR=/app/data/knowledge. Enable COOKIE_SECURE=true, FINCHECK_REGISTRATION=closed and TRUST_PROXY=true only for a verified single trusted proxy. Keep credentials in the service environment.
+4. Start with an empty private database. Check the deployment log for hybrid knowledge loading, then verify /api/health over HTTPS. Use a fresh browser to start the synthetic demo, post a synthetic transaction, open a citation, verify the service worker and reset the demo. Run the browser smoke script with the authorized HTTPS URL in QA_BASE_URL and QA_ALLOW_PUBLIC=1.
+5. Configure encrypted off-host backups and an external health probe. Test a backup by restoring into a disposable database. Leave signup closed until email delivery, recovery, privacy and monitoring are verified.
+
+[Render Docker services](https://render.com/docs/docker) · [Render persistent disk requirements](https://render.com/docs/disks)
+
+After GitHub access is restored, review the worktree before committing and publishing the branch selected for deployment. The local GitHub CLI can be reauthorized with `gh auth login -h github.com`. The hosting operator must explicitly authorize any paid compute or persistent disk.
+
+Run the public smoke test from the repository after the host provides its HTTPS URL. Substitute that exact URL and the installed Playwright module path.
+
+```powershell
+$env:QA_BASE_URL = 'https://REPLACE_WITH_THE_DEPLOYED_HOST'
+$env:PLAYWRIGHT_MODULE = 'C:/path/to/node_modules/playwright/index.mjs'
+$env:QA_ALLOW_PUBLIC = '1'
+$env:QA_CHECK_PWA = '1'
+Invoke-RestMethod "$env:QA_BASE_URL/api/health"
+node scripts/v1-demo-browser-qa.mjs
+```

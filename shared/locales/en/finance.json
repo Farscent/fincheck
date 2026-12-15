@@ -2,7 +2,5 @@
   "shortfall": "This income does not cover {{days}} days of essentials. The shortfall is {{shortfall}}. All {{essentials}} is reserved for essential needs. Consider postponing optional spending, reviewing bills, or seeking safe support. Limited income is not a personal failure.",
   "allocated": "Essentials for {{days}} days receive {{essentials}}. Emergency savings grow by {{emergency}}; first aim for one month of essentials, then the full reserve. Goals receive {{goals}}. The remaining {{flexible}} is flexible spending. This estimate uses monthly essentials ÷ 30 and your recorded envelopes; check it against actual bills.",
   "startHere": "Start by recording monthly essentials, including minimum debt payments and dependants. When income arrives, decide how many days it needs to last. FinCheck calculates essentials first, then reserves, goals, and flexible spending. No income plan has been confirmed yet.",
-  "localNotice": "An automated rules-based explanation, not a Qwen answer to your question.",
-  "unavailableNotice": "Qwen is unavailable. Showing a rules-based explanation; AI has not answered your question.",
-  "aiNotice": "AI-generated education. Review the context and assumptions; AI can make mistakes."
+  "localNotice": "An automated explanation of your last recorded plan."
 }

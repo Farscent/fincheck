@@ -1,30 +1,74 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { ports } from "../shared/config.ts";
+import type { retrieveEducation } from "./copilot/knowledge.ts";
 async function main() {
   if (existsSync(".env")) process.loadEnvFile(".env");
   const { apiPort } = ports(process.env, false);
-  const { providerSettings } = await import("./provider.ts");
-  const qwen = providerSettings(process.env);
   const development = process.env.FINCHECK_DEV === "1";
   const dist = resolve("dist");
   if (!development && !existsSync(resolve(dist, "index.html")))
     throw new Error(
       "Production build missing. Run npm run build before npm start, or use npm run dev.",
     );
-  const [{ default: express }, { createApp }, { openDb }] = await Promise.all([
+  const [
+    { default: express },
+    { createApp },
+    { openDb },
+    { createKnowledgeSearch, publicIndexName },
+    { installDemo },
+  ] = await Promise.all([
     import("express"),
     import("./app.ts"),
     import("./db.ts"),
+    import("./copilot/knowledge-search.ts"),
+    import("./demo.ts"),
   ]);
+  const knowledgeDir = resolve(
+    process.env.FINCHECK_KNOWLEDGE_DIR?.trim() || "./data/knowledge",
+  );
+  const databasePath =
+    process.env.DATABASE_PATH?.trim() || "./data/ruang.sqlite";
+  if (
+    resolve(knowledgeDir, publicIndexName).toLowerCase() ===
+    resolve(databasePath).toLowerCase()
+  )
+    throw new Error(
+      "DATABASE_PATH must be separate from the public knowledge index.",
+    );
+  let knowledgeSearch: typeof retrieveEducation | undefined;
+  try {
+    knowledgeSearch = createKnowledgeSearch(knowledgeDir);
+    console.log(
+      "[FinCheck] Education: local bilingual vectors and keyword search.",
+    );
+  } catch {
+    console.warn(
+      "[FinCheck] Education vector index unavailable. Using keyword search.",
+    );
+  }
   // Keep the established filename: rebranding must not replace a user's database.
-  const db = openDb(process.env.DATABASE_PATH?.trim() || "./data/ruang.sqlite");
-  const app = createApp(db, {
+  const db = openDb(databasePath);
+  const app = express();
+  const options = {
     secureCookie: process.env.COOKIE_SECURE === "true",
-    ...qwen,
+    knowledgeSearch,
     trustProxy: process.env.TRUST_PROXY === "true",
-    ...(await import("./account-recovery.ts")).mailConfiguration(process.env),
-  });
+  };
+  if (options.trustProxy) app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  const demo = installDemo(app, options);
+  app.use(
+    createApp(db, {
+      ...options,
+      startDemo: demo.startDemo,
+      registrationDisabled:
+        process.env.FINCHECK_REGISTRATION === "closed" ||
+        (process.env.NODE_ENV === "production" &&
+          process.env.FINCHECK_REGISTRATION !== "open"),
+      ...(await import("./account-recovery.ts")).mailConfiguration(process.env),
+    }),
+  );
   if (!development) {
     app.use(
       express.static(dist, {
@@ -45,6 +89,7 @@ async function main() {
       `[FinCheck startup] ${error.code === "EADDRINUSE" ? `Port ${apiPort} is already in use. Stop the existing API process or choose another PORT.` : `Could not listen on port ${apiPort} (${error.code ?? error.name}).`}`,
     );
     db.close();
+    demo.close();
     process.exitCode = 1;
   });
   server.on("listening", () => {
@@ -56,9 +101,6 @@ async function main() {
       `[FinCheck] ${development ? "API" : "Application"}: http://127.0.0.1:${apiPort}`,
     );
     console.log(`[FinCheck] Health: http://127.0.0.1:${apiPort}/api/health`);
-    console.log(
-      `[FinCheck] Qwen: ${qwen.qwenProvider !== "fallback" ? `${qwen.qwenProvider} configured; live status requires a probe` : "fallback (no inference configured)"}`,
-    );
   });
   let closing = false;
   const shutdown = () => {
@@ -66,6 +108,7 @@ async function main() {
     closing = true;
     server.close(() => {
       db.close();
+      demo.close();
       process.exit(0);
     });
     server.closeIdleConnections();

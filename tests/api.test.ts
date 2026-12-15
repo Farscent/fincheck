@@ -294,45 +294,40 @@ test("authenticated persisted workflow, isolation, idempotency, validation, spen
   db.close();
   rmSync(dir, { recursive: true });
 });
-test("Qwen contract omits identifying fields, uses server context, and degrades honestly", async () => {
-  let sent: any;
-  let fail = false;
-  const providerFetch = (async (_url: unknown, init: RequestInit) => {
-    sent = JSON.parse(init.body as string);
-    return fail
-      ? new Response("error", { status: 503 })
-      : Response.json({
-          choices: [{ message: { content: "Dahulukan kebutuhan pokok." } }],
-        });
-  }) as typeof fetch;
+test("retired provider endpoints are authenticated and never accept a draft", async () => {
   const db = openDb(":memory:");
-  const app = await start(db, { qwenKey: "fake-test-key", providerFetch });
+  const server = await start(db);
   try {
-    const a = await app.request("/api/auth/register", {
-      name: "Private Name",
-      email: "private@example.com",
-      password: "LongPassword123",
+    const routes = ["/api/entries/interpret", "/api/entries/interpret-batch"];
+    for (const route of routes)
+      assert.equal((await server.request(route, {})).status, 401);
+    const owner = await server.request("/api/auth/register", {
+      name: "Provider retirement",
+      email: "retirement@example.invalid",
+      password: "OnlyDisposable123!",
     });
-    const result = await app.request(
-      "/api/copilot",
-      { question: "Apa langkah awal?", consent: true },
-      a.cookie,
+    assert.equal(owner.status, 201);
+    const before = (await server.request("/api/state", undefined, owner.cookie))
+      .data;
+    for (const route of routes) {
+      const result = await server.request(
+        route,
+        { text: "Paid Rp40,000" },
+        owner.cookie,
+      );
+      assert.equal(result.status, 410);
+      assert.equal(result.data.error.code, "FEATURE_RETIRED");
+    }
+    assert.equal(
+      (await server.request("/api/ai/status", undefined, owner.cookie)).status,
+      410,
     );
-    assert.equal(result.data.mode, "qwen");
-    const transmitted = JSON.stringify(sent);
-    assert.ok(!transmitted.includes("Private Name"));
-    assert.ok(!transmitted.includes("private@example.com"));
-    assert.equal(sent.model, "qwen-plus");
-    fail = true;
-    const fallback = await app.request(
-      "/api/copilot",
-      { question: "Apa?", consent: true },
-      a.cookie,
+    assert.deepEqual(
+      (await server.request("/api/state", undefined, owner.cookie)).data,
+      before,
     );
-    assert.equal(fallback.data.mode, "local");
-    assert.match(fallback.data.notice, /tidak tersedia/);
   } finally {
-    await app.close();
+    await server.close();
     db.close();
   }
 });

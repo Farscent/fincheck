@@ -1,6 +1,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, watch } from "node:fs";
 import { createServer } from "node:net";
+import { tsImport } from "tsx/esm/api";
+const { API_VERSION } = await tsImport(
+  "../shared/api-version.ts",
+  import.meta.url,
+);
 if (existsSync(".env")) process.loadEnvFile(".env");
 const backend = process.env.PORT?.trim() || "3001",
   frontend = process.env.FRONTEND_PORT?.trim() || "5173";
@@ -146,12 +151,13 @@ readiness = setInterval(async () => {
     if (
       body?.success &&
       body?.data?.application === "fincheck" &&
-      body.data.apiVersion === "2"
+      body.data.apiVersion === API_VERSION
     ) {
       console.log(
         "[FinCheck dev] API healthy. Both services remain attached to this terminal.",
       );
       clearInterval(readiness);
+      return;
     }
   } catch {}
   if (Date.now() - started > 15000) {

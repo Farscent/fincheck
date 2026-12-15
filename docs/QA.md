@@ -1,82 +1,45 @@
-# FinCheck verification evidence
+# FinCheck QA
 
-Verified on 2026-12-01 (Asia/Jakarta) with Node 22.15.0, React 19, Vite 6, Express 5, SQLite, and Chrome through Playwright. Tests use invented accounts and separate disposable databases.
+## Retrieval evaluation
 
-## Commands actually executed
+Local evaluation on 2026-12-09 used public queries and disposable vector indexes. The final corpus contains 26 original passages and 52 localized records, with a 2,914-dimensional local TF-IDF vocabulary.
 
-| Check | Result |
-|---|---|
-| `npm install` | Completed; reported 0 vulnerabilities |
-| `npm run typecheck` | Passed |
-| `npm test` | 31 tests passed |
-| `npm run build` | Passed |
-| Prettier source check | Passed; no lint script exists |
-| `npm run dev` with PORT=3101, FRONTEND_PORT=5180 | Both services remained active; readiness and proxied JSON health/authentication responses passed |
-| `npm run dev` using the workspace's ignored `.env` | Started cleanly with frontend 5180 and API 3001; both listeners and readiness verified |
-| `npm start` with PORT=3002 and a QA database | Production frontend and API remained active |
-| Missing backend behind standalone Vite on 5190 | Valid JSON HTTP 502 `BACKEND_UNAVAILABLE`, replacing the original empty 500 |
-| Occupied backend port | Explicit diagnostic and nonzero exit |
-| Invalid PORT | Explicit validation diagnostic and nonzero exit |
-| Missing production build, tested from an empty QA directory | Explicit instruction to build or use development mode; nonzero exit |
+| Evaluation                                | Result                                                                                                  | Scope                                                                                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Original regression queries               | Hybrid Recall@3 40/40. Keyword-only 34/40. Both rejected 12/12 negatives.                               | Known-case fixtures developed alongside the system                                                                                                                     |
+| First bilingual holdout, before tuning    | Recall@3 6/12. Rejected 8/8 negatives. Structured intents and date/category pairs each 7/10.            | Separate prompts written by the implementation team                                                                                                                    |
+| First holdout replay after fixes          | Recall@3 12/12. Rejected 8/8. Structured intents and date/category pairs each 10/10. Amount inputs 5/5. | Regression evidence after reviewing misses. The OTP item now points to a direct OJK advisory rather than a general investment-scam passage. No questions were removed. |
+| Second bilingual education set, first run | Recall@3 10/12. Rejected 7/8 negatives.                                                                 | The release target was missed. Two in-scope paraphrases were missed and a tire-pressure question matched the inflation entry.                                          |
+| Second set after tire-pressure guard      | Recall@3 10/12. Rejected 8/8 negatives.                                                                 | The rejection result is a replay after the fix. The two missed phrasings concern diversification and saving a little each payday.                                      |
 
-Unexplained immediate termination did not reproduce with valid settings and available ports. The new supervisor identifies child/configuration failures. Another process already occupied 5173 in this environment; verified development used explicit free ports rather than stopping an unrelated process.
-
-## Automated coverage
-
-The original financial tests still pass, including 2,000 scenarios proving integer, nonnegative, conserved rupiah allocations. Additional checks cover:
-
-- Success envelopes, 204, empty/malformed/HTML responses, incorrect MIME types, incompatible contracts, network failures, and timeouts.
-- Correct status/Content-Type, parser errors, oversized bodies, authentication, missing resources, unexpected database exceptions, localized codes, request IDs, and safe error bodies.
-- Password hashing, user isolation, atomic persistence, idempotency, stale-preview rejection, insufficient balances, and database reopen.
-- Migration from a pre-preferences schema with existing sessions, balances, goal savings, and lesson progress, preserving every financial field.
-- Dictionary/placeholder parity, static translation references, IDR/date formatting, default Indonesian, stable lesson IDs/answers, and identical arithmetic across languages.
-- Preference writes without financial revisions, read-only simulations, and goal edits that preserve savings and atomically reject targets below saved funds.
-- Qwen locale instructions, cross-language drafts, consent, empty/HTML/provider failures, ambiguous input, unsupported tools, deterministic simulations, and identifier/name exclusion in initial context and tool responses.
-
-Expected error logs appear during intentional failure tests. They are exercised paths, not failed assertions.
-
-## Browser coverage
-
-`scripts/bilingual-qa.mjs` passes the complete workflow starting once in Indonesian and once in English: registration, onboarding, unsaved-input preservation during switching, account/device preference persistence, goals and edits, income preview/confirmation, spending and emergency withdrawals, lessons and answer explanations, unchanged learning progress, local assistant, read-only simulations, settings, export, reload, logout, and login. Financial snapshots are compared before/after language changes and simulations.
-
-Layout checks pass at 320, 390, 768, and 1440px with no horizontal overflow or raw translation keys. No page-level JavaScript errors were observed. Offline checks cover disabled writes, a private-data-free public shell, retained locale, API-cache exclusion, both manifests, and authenticated recovery after reconnection.
-
-`scripts/dev-browser-qa.mjs` also passed in Chrome against the running development frontend: proxied health, language persistence after reload, and correctly localized unavailable-backend errors. It exercised both the healthy development service and a deliberately disconnected proxy target.
-
-`scripts/provider-browser-qa.mjs` passes in both languages against `tests/browser-server.ts`, an explicitly mocked provider fixture: natural-language income and expense interpretation, editable review, no writes before confirmation, confirmed records, and Qwen-requested deterministic simulations without mutations. This verifies integration/UI behavior, not live Qwen outputs.
-
-Screenshots and result JSON are in ignored `output/playwright/`: `fincheck-auth-{locale}.png`, `fincheck-plan-{locale}.png`, `fincheck-desktop-{locale}.png`, `fincheck-mobile-{locale}.png`, `fincheck-offline-{locale}.png`, and `fincheck-qwen-fixture-{locale}.png`. Both-language desktop/mobile renders were visually inspected.
-
-## Reproduce browser checks
-
-Build and start a separate QA server:
+The last local replay measured about **0.23 ms median** and **0.41 ms p95** for in-process retrieval across 20 prompts. This excludes startup, networking, page load and response construction. This small sample does not estimate real-world performance. The same implementation authored and scored the fixtures. Independent human review and a larger representative evaluation are still pending.
 
 ```powershell
-npm run build
-$env:PORT = '3002'
-$env:DATABASE_PATH = './output/fincheck-browser-qa.sqlite'
-npm start
+node --import tsx scripts/evaluate-knowledge.ts --live-index
+node --import tsx scripts/evaluate-v1-holdout.ts
+node --import tsx scripts/evaluate-v1-holdout.ts --release
 ```
 
-In another terminal, point `PLAYWRIGHT_MODULE` at an installed `playwright/index.mjs` (Chrome is required):
+Financial accuracy and privacy checks run separately in [Grounded Assistant tests](../tests/grounded-copilot.test.ts) and [demo isolation tests](../tests/v1-demo.test.ts).
 
-```powershell
-$env:PLAYWRIGHT_MODULE = 'C:/path/to/node_modules/playwright/index.mjs'
-node scripts/bilingual-qa.mjs
-```
+## V1 release verification
 
-For the provider fixture, run `node --import tsx tests/browser-server.ts` separately, then `node scripts/provider-browser-qa.mjs`. The fixture uses port 3003 and an ignored QA database and makes no external AI requests. `scripts/browser-qa.mjs` remains an alias for the bilingual workflow. Never run these account-creating scripts against a production database.
+| Check                                                 | Observed result                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clean package installation                            | `npm ci --offline --include=dev` passed in a separate scratch directory                                                                                                                                                                                           |
+| Type checking and production build                    | Passed                                                                                                                                                                                                                                                            |
+| Automated tests                                       | 68 passed. Provider-only tests were replaced or retired with the provider path, while ledger, authentication, isolation, learning, localization, simulation and retrieval coverage remained.                                                                      |
+| Browser verification                                  | Chrome at 1440 px in English and 390 px in Indonesian. Full synthetic demo via production startup and regular account UX via development startup passed.                                                                                                          |
+| PWA                                                   | Manifest advertised standalone display. The production service worker controlled a Chrome page, cached the public shell and icons, and left API URLs out of its caches. OS install dialogs were not tested.                                                       |
+| Production startup and persistence                    | Local production health returned API v4 and hybrid knowledge status. A synthetic account and its exact Rp40,000 reserve survived a restart. An integrity-checked backup restored into a separate disposable database preserved the session, revision and reserve. |
+| Public HTTPS, hosted persistence, monitoring and mail | Pending host and operator setup. No live URL or production deployment identifier exists.                                                                                                                                                                          |
 
-## External limits
+## Reproduce the release checks
 
-No DashScope key was supplied. Provider transport, language propagation, schemas, privacy, tools, and failures were tested with mocks; real answer quality, regional availability, billing, and model language adherence were not verified. OS-level PWA install dialogs, formal accessibility certification, penetration testing, and financial impact were not verified. Manifests/icons, service-worker activation, offline shell, and private-cache exclusion were exercised in Chrome. Existing local-demo deployment limitations remain in README.
+Run `npm.cmd run typecheck`, `npm.cmd test`, and `npm.cmd run build`. Start the development or production server with `DATABASE_PATH` and `FINCHECK_KNOWLEDGE_DIR` pointing to disposable locations. Use Playwright with Chrome. Set `PLAYWRIGHT_MODULE` to the installed Playwright `index.mjs` and `QA_BASE_URL` to the disposable frontend URL.
 
-## V2 verification — 2026-12-01
+- Run `node scripts/v1-demo-browser-qa.mjs` for the seeded demo, income, expense corrections, goals, source-linked education, follow-ups, language changes and demo reset. Set `QA_CHECK_PWA=1` against the production build.
+- Run `node scripts/ux-browser-qa.mjs` for the registered-account workflow and `node scripts/grounded-browser-qa.mjs` for source citations and exact purchase calculations.
+- See [deployment and recovery](DEPLOYMENT.md) for persistence and public smoke testing.
 
-The current V2 evidence supersedes the pre-V2 external-limit statement above. `npm install`, `npm run typecheck`, `npm test` (50/50), `npm run build`, `npm start`, and `npm run dev` were executed successfully. No lint script is configured. Chrome checks passed in both languages for baseline authentication/onboarding/goals/income/expenses/learning/simulations/export/offline privacy and new month browsing, correction preview/confirmation, bill reservation/payment and linked-payment correction, budget exercise and locale-preserved learning progress. Viewports: 320, 390, 768 and 1440 pixels; no horizontal overflow or page errors in those runs.
-
-Scripts: `bilingual-qa.mjs`, `v2-browser-qa.mjs`, `dev-browser-qa.mjs`, and opt-in `live-ai-browser.mjs`. Supply `PLAYWRIGHT_MODULE` as an installed Playwright `index.mjs`; use `QA_BASE_URL` for a separate QA server. The development script also takes `QA_UNAVAILABLE_URL` for a separate Vite instance pointing at an intentionally stopped API, and verifies bilingual proxy errors. Do not run account-creating scripts on production.
-
-Production-build QA used API 3017 and a disposable `output/v2-browser-qa.sqlite`; live provider UI used 3018 and another QA database. Development stayed active on frontend 5193/API 3120; an isolated Vite frontend on 5194 deliberately used absent API 3130. The clean-start optimizer permission failure was reproduced and repaired with a workspace dependency reader. Existing unrelated processes were not terminated.
-
-Live local `qwen3:4b` inference and a real browser purchase simulation succeeded. Full technical evaluation: 20/20 scenario gates, 22 calls, with manual narrative limitations and subsequent safeguards documented in QWEN_EVALUATION.md. Hosted DashScope, actual email delivery, Docker build/public hosting, scheduled backups/alerts, OS install dialogs and formal security/accessibility certification remain unverified. Consistent backup restoration and legacy ledger migration were verified only in disposable test environments.
+Local loopback browser samples ranged from 114–136 ms to open the dashboard through its first insight, 9–16 ms for the insights API, 12–18 ms to confirm income, and 6–11 ms to save an expense. In the same pass, personal replies took 49–60 ms, education replies 57–58 ms, and the cash purchase clarification and result each took 44–52 ms. The browser sampled two to six operations per workflow. These ranges include local browser interaction where applicable and do not estimate hosted latency.

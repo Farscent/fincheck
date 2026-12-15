@@ -19,11 +19,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
       getLocale(),
       async (input, init) =>
         requireApiVersion(await fetch(input, init), getLocale()),
-      path === "/copilot"
-        ? 130000
-        : path.startsWith("/entries/interpret")
-          ? 70000
-          : 25000,
+      25000,
     );
   } catch (error) {
     if (import.meta.env.DEV && error instanceof ApiError)

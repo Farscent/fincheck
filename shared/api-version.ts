@@ -1,6 +1,6 @@
 import { ApiError } from "./http.ts";
 import type { Locale } from "./locale.ts";
-export const API_VERSION = "2";
+export const API_VERSION = "5";
 export function requireApiVersion(response: Response, locale: Locale) {
   // Preserve real proxy/network/HTML diagnostics. Successful API responses and
   // client errors from this app must identify the compatible server contract.

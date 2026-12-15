@@ -2,7 +2,5 @@
   "shortfall": "Penghasilan ini belum menutup kebutuhan {{days}} hari. Kekurangan {{shortfall}}. Semua {{essentials}} dialokasikan untuk kebutuhan. Pertimbangkan menunda pengeluaran opsional, meninjau tagihan, atau mencari bantuan yang aman. Keterbatasan pendapatan bukan kegagalan pribadi.",
   "allocated": "Kebutuhan {{days}} hari mendapat {{essentials}}. Dana darurat bertambah {{emergency}}; target awal satu bulan kebutuhan, lalu cadangan penuh. Tujuan mendapat {{goals}}. Sisa {{flexible}} masuk anggaran bebas. Ini estimasi berdasarkan kebutuhan bulanan ÷ 30 dan saldo amplop yang kamu catat; cocokkan dengan tagihan nyata.",
   "startHere": "Mulai dengan mencatat kebutuhan wajib bulanan, termasuk cicilan minimum dan tanggungan. Saat menerima penghasilan, tentukan berapa hari uang perlu bertahan. FinCheck menghitung kebutuhan lebih dulu, lalu cadangan, tujuan, dan uang bebas. Belum ada rencana penghasilan yang dikonfirmasi.",
-  "localNotice": "Penjelasan otomatis berbasis aturan, bukan jawaban Qwen atas pertanyaanmu.",
-  "unavailableNotice": "Qwen tidak tersedia. Menampilkan penjelasan berbasis aturan; pertanyaan belum dijawab oleh AI.",
-  "aiNotice": "Jawaban AI untuk edukasi; periksa kembali konteks dan asumsi. AI dapat keliru."
+  "localNotice": "Penjelasan otomatis untuk rencana terakhirmu."
 }

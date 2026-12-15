@@ -1,0 +1,61 @@
+{
+  "title": "Buat Rp3 juta cukup untuk sebulan",
+  "summary": "Lihat kenapa satu bulan berlabel melewati anggaran, coba satu perubahan, dan lihat apa yang tidak berubah untuk bulan berikutnya.",
+  "steps": {
+    "explain": {
+      "title": "Mulai dari uang yang sudah diterima",
+      "body": "Kursus ini memakai contoh berlabel, bukan catatanmu. Uang saku pada contoh adalah uang yang sudah diterima untuk September 2026. Saldo awal bukan penghasilan bulan itu. Memindahkan uang antar amplop tidak menciptakan pemasukan.",
+      "points": [
+        "Hanya uang yang sudah diterima yang bisa dialokasikan.",
+        "Biaya yang kembali setiap minggu berbeda dari acara yang sekali saja.",
+        "Kekurangan tetap ditampilkan. Latihan tidak mengarang dana untuk menutupnya."
+      ]
+    },
+    "demonstrate": {
+      "title": "September melewati anggaran, dan kekurangannya disebut",
+      "body": "Makan harian, ojek ke kampus, laundry, dan internet kembali sepanjang bulan. Tiket acara kampus dan jalan ke mal tidak. Kekurangannya datang dari pengeluaran sesekali di atas biaya yang sudah dekat dengan uang yang diterima."
+    },
+    "practice": {
+      "title": "Coba satu perubahan",
+      "body": "Pilih satu perubahan. Hasilnya adalah andaikan. Tidak disimpan ke akunmu, dan tidak memindahkan tabungan.",
+      "choices": {
+        "skip-event": {
+          "label": "Keluarkan tiket acara kampus",
+          "detail": "Ini sekali saja. Nominalnya lebih besar daripada kekurangan, jadi bulan andaikan tertutup tanpa memotong makan."
+        },
+        "cut-meals": {
+          "label": "Kurangi makan sebesar kekurangan",
+          "detail": "Hitungannya bisa menjadi nol. Makan adalah kebutuhan pada contoh ini, jadi ini tidak sama dengan melewatkan acara."
+        },
+        "wait": {
+          "label": "Tidak mengubah apa pun",
+          "detail": "Kekurangan tetap ada. Menunggu tidak menciptakan uang yang kurang."
+        }
+      }
+    },
+    "feedback": {
+      "title": "Apa yang berubah, dan apa yang tidak",
+      "skip-event": "Tiket itu sesekali, jadi mengeluarkannya menutup kekurangan bulan ini. Sisanya bukan pemasukan baru dan tidak disimpan. Bulan depan tetap mulai saat uang saku berikutnya diterima. Jika hanya biaya berulang yang kembali, ada ruang. Jika pola jalan yang sama kembali, tiket adalah bagian yang tidak harus ikut kembali.",
+      "cut-meals": "Mengurangi makan bisa menutup kekurangan di atas kertas. Itu memperlakukan kebutuhan sebagai pilihan. Ruang tambahan bulan depan ada karena kebutuhannya dipotong, bukan karena penghasilan bertambah. Rencana tidak seharusnya meminta kamu melewatkan makan untuk menghapus kekurangan.",
+      "wait": "Tidak ada yang berubah. Kekurangan tetap tidak tertutup, dan tidak diambil dari tabungan. Jika pola yang sama kembali bulan depan, kekurangan yang sama bisa kembali. Anggaran tidak bisa menjanjikan menutup penghasilan yang memang kurang.",
+      "ownCovered": "Pada andaikan ini, pengurangan menutup kekurangan. Sisanya bukan pemasukan baru dan tidak disimpan.",
+      "ownShort": "Pengurangan tidak menutup kekurangan. Sisa nominalnya tetap tidak tertutup. Tidak ada yang dipindahkan dari tabungan.",
+      "ownRepeats": "Jika kamu menandai biaya ini berulang, angka bulan depan mengasumsikan biaya itu tidak kembali dan penghasilan yang sama datang lagi. Itu asumsi, bukan rencana yang sudah dicatat."
+    },
+    "apply": {
+      "title": "Pakai hanya jika kamu mau",
+      "body": "Kamu bisa membuka catatanmu atau melihat pratinjau alokasi. Keduanya tidak terjadi kecuali kamu lanjut di halaman itu dan mengonfirmasi di sana. Kursus ini tidak mencatat transaksi dan tidak memindahkan tabungan."
+    }
+  },
+  "groups": {
+    "meals": "Makan harian",
+    "rides": "Ojek ke kampus",
+    "laundry": "Laundry",
+    "internet": "Internet mahasiswa",
+    "staples": "Stok dapur dan keperluan kelas",
+    "mall-rides": "Ojek ke mal",
+    "mall": "Jalan ke mal dengan teman",
+    "coffee": "Kopi dan camilan kerja kelompok",
+    "event": "Tiket acara kampus dan makan bersama"
+  }
+}

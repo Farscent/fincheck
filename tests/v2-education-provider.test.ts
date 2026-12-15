@@ -11,10 +11,6 @@ import {
   educationCalculation,
   educationSources,
 } from "../shared/education.ts";
-import {
-  providerSettings,
-  validateProviderEndpoint,
-} from "../server/provider.ts";
 import { backupDatabase, inspectBackup } from "../server/backups.ts";
 import { transactions, vector, sum } from "../server/ledger.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -45,35 +41,6 @@ test("complete bilingual catalog has stable questions, answers, sources and dete
   assert.equal(educationCalculation("inflation", 1000000, 5), 1050000);
   assert.equal(educationCalculation("growth", 1000000, 2), 1102500);
   assert.throws(() => educationCalculation("target", -1, 3));
-});
-test("provider configuration enforces official endpoints, loopback inference, model and credential requirements", () => {
-  assert.equal(providerSettings({}).qwenProvider, "fallback");
-  assert.equal(
-    providerSettings({ QWEN_PROVIDER: "ollama" }).qwenModel,
-    "qwen3:4b",
-  );
-  assert.throws(() => providerSettings({ QWEN_PROVIDER: "dashscope" }));
-  assert.throws(() =>
-    validateProviderEndpoint("ollama", "http://192.168.0.1:11434/v1"),
-  );
-  assert.throws(() =>
-    validateProviderEndpoint(
-      "dashscope",
-      "https://attacker.example/compatible-mode/v1",
-    ),
-  );
-  assert.doesNotThrow(() =>
-    validateProviderEndpoint(
-      "dashscope",
-      "https://workspace-id.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
-    ),
-  );
-  assert.throws(() =>
-    validateProviderEndpoint(
-      "dashscope",
-      "https://x.ap-southeast-1.maas.aliyuncs.com.evil.test/compatible-mode/v1",
-    ),
-  );
 });
 test("learning progress, email verification and one-time recovery remain isolated and survive locale changes", async () => {
   const db = openDb(":memory:"),

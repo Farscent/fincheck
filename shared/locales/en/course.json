@@ -1,0 +1,61 @@
+{
+  "title": "Make Rp3 million last the month",
+  "summary": "See why one labeled month went over, try one change, and look at what that does not do to the next month.",
+  "steps": {
+    "explain": {
+      "title": "Start from money already received",
+      "body": "This course uses a labeled example, not your records. The allowance is money already received for September 2026. An opening balance is not that month's income. Moving money between envelopes does not create income.",
+      "points": [
+        "Only money already received can be allocated.",
+        "A cost that returns every week is a different decision from a one-off outing.",
+        "A shortfall stays visible. The exercise does not invent money to cover it."
+      ]
+    },
+    "demonstrate": {
+      "title": "September went over, and the gap is named",
+      "body": "Daily meals, campus rides, laundry, and internet came back through the month. The campus ticket and the mall outing did not. The gap is occasional spending on top of costs that were already close to the allowance."
+    },
+    "practice": {
+      "title": "Try one change",
+      "body": "Pick one change. The result is a what-if. It is not saved to your account, and it does not move savings.",
+      "choices": {
+        "skip-event": {
+          "label": "Leave out the campus ticket",
+          "detail": "This was a one-off. It is larger than the gap, so the what-if month closes without cutting meals."
+        },
+        "cut-meals": {
+          "label": "Reduce food by the size of the gap",
+          "detail": "The arithmetic can reach zero. Food is a need in this example, so this is not the same as skipping an outing."
+        },
+        "wait": {
+          "label": "Change nothing",
+          "detail": "The gap stays. Waiting does not create the missing money."
+        }
+      }
+    },
+    "feedback": {
+      "title": "What the change does and does not do",
+      "skip-event": "The ticket was occasional, so leaving it out covers this month's gap. The leftover is not new income and was not saved. Next month still starts when the next allowance is received. If only the repeat costs return, there is room. If the same outing pattern returns, the ticket is the part that does not have to come back.",
+      "cut-meals": "Reducing food can close the gap on paper. That treats a need as optional. Any extra room next month exists because the need was cut, not because income grew. A plan should not ask you to skip meals to erase a shortfall.",
+      "wait": "Nothing changed. The gap is still uncovered, and it was not taken from savings. If the same pattern returns next month, the same gap can return. A budget cannot promise to fix income that is already short.",
+      "ownCovered": "In this what-if, the reduction covers the gap. The leftover is not new income and was not saved.",
+      "ownShort": "The reduction does not cover the gap. The remaining amount stays uncovered. Nothing was moved from savings.",
+      "ownRepeats": "If you mark the cost as repeating, the next-month figure assumes it does not return and that the same income arrives again. That is an assumption, not a posted plan."
+    },
+    "apply": {
+      "title": "Use it only if you want to",
+      "body": "You can open your own records or preview an allocation. Neither happens unless you continue on that page and confirm there. This course does not post a transaction or move savings."
+    }
+  },
+  "groups": {
+    "meals": "Daily meals",
+    "rides": "Campus rides",
+    "laundry": "Laundry",
+    "internet": "Student internet",
+    "staples": "Kitchen and class supplies",
+    "mall-rides": "Mall rides",
+    "mall": "Mall outing with friends",
+    "coffee": "Group coffee and snacks",
+    "event": "Campus event ticket and shared meal"
+  }
+}

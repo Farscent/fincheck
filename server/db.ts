@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { migrateRecovery } from "./account-recovery.ts";
 import { migrateEducation } from "./education.ts";
+import { migrateAccounts } from "./account-store.ts";
 import { migrateLedger } from "./ledger.ts";
 import { migrateObligations } from "./obligations.ts";
 export function openDb(path: string) {
@@ -27,15 +28,27 @@ export function openDb(path: string) {
     (
       db.prepare("PRAGMA table_info(transactions)").all() as { name: string }[]
     ).some((column) => column.name === "reservation_used");
+  const accountColumn =
+    ledgerExists &&
+    (
+      db.prepare("PRAGMA table_info(transactions)").all() as { name: string }[]
+    ).some((column) => column.name === "account_id");
   if (
     path !== ":memory:" &&
-    (!ledgerExists || !reservationColumn) &&
+    (!ledgerExists || !reservationColumn || !accountColumn) &&
     Number(
       (db.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n,
     ) > 0
   )
-    backupDatabase(db, path + ".pre-v2-" + Date.now() + ".sqlite");
+    backupDatabase(
+      db,
+      path +
+        (ledgerExists && reservationColumn ? ".pre-accounts-" : ".pre-v2-") +
+        Date.now() +
+        ".sqlite",
+    );
   migrateLedger(db);
+  migrateAccounts(db);
   migrateObligations(db);
   migrateEducation(db);
   migrateRecovery(db);

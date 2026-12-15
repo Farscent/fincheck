@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { occurrences, today, addDays, period } from "../shared/dates.ts";
-import { allocate, type Snapshot, type Allocation } from "../shared/finance.ts";
+import {
+  allocate,
+  suggestFunding,
+  type Snapshot,
+  type Allocation,
+} from "../shared/finance.ts";
 import { DomainError } from "./domain.ts";
 export type Bill = {
   id: string;
@@ -193,11 +198,19 @@ export function planContext(
   const spent = (
     db
       .prepare(
-        "SELECT deltas FROM transactions WHERE user_id=? AND kind='expense' AND voided=0 AND bill_instance_id IS NULL AND transaction_date>=? AND transaction_date<=?",
+        "SELECT amount,category,deltas FROM transactions WHERE user_id=? AND kind='expense' AND voided=0 AND bill_instance_id IS NULL AND transaction_date>=? AND transaction_date<=?",
       )
-      .all(userId, start, reference) as { deltas: string }[]
+      .all(userId, start, reference) as {
+      amount: number;
+      category: string;
+      deltas: string;
+    }[]
   ).reduce(
-    (s, row) => s - Math.min(0, JSON.parse(row.deltas).essentials ?? 0),
+    (s, row) =>
+      s +
+      (suggestFunding(row.category) === "essentials"
+        ? row.amount
+        : -Math.min(0, JSON.parse(row.deltas).essentials ?? 0)),
     paid,
   );
   const outstanding = due.reduce((s, b) => s + b.remaining, 0);
@@ -256,6 +269,7 @@ export function planContext(
       existingEssentials: state.balances.essentials,
       availableForPeriod,
       outsideReservations,
+      essentialTarget: grossNeed + outsideReservations,
       reservedBills: reservedTotal(db, userId),
       unfundedBills: due.reduce((s, b) => s + b.unfunded, 0),
       expectedIncome: pref?.expected_income ?? 0,

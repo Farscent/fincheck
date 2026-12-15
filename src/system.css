@@ -1,0 +1,142 @@
+/*
+ * System layer. Loaded last. Cross-cutting behavior that every screen shares:
+ * touch targets, pressed and focus states, segmented controls, sheets, the tab
+ * bar, numerals and reduced motion. Component files keep only what is theirs.
+ */
+
+/* One focus language everywhere. */
+.studio-shell :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+  border-radius: var(--ds-r-control);
+}
+
+/* Controls feel physical: they respond on press, quickly and without bounce. */
+.studio-shell :is(.button, .icon-button, .text-button, [data-slot="button"]) {
+  transition:
+    background-color var(--ds-fast) var(--ds-ease),
+    border-color var(--ds-fast) var(--ds-ease),
+    box-shadow var(--ds-fast) var(--ds-ease),
+    transform var(--ds-fast) var(--ds-ease);
+}
+.studio-shell
+  :is(.button, .icon-button, [data-slot="button"]):not(:disabled):active {
+  transform: scale(var(--ds-press));
+}
+/* Links drawn as buttons never underline. */
+.studio-shell :is(a.button, a[data-slot="button"]) {
+  text-decoration: none;
+}
+
+/* Comfortable touch targets for primary controls. */
+.studio-shell
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    select,
+    .button,
+    [data-slot="button"]
+  ) {
+  min-block-size: 44px;
+}
+.studio-shell :is(.icon-button, [data-slot="button"][data-size="icon"]) {
+  min-inline-size: 44px;
+}
+
+/* Segmented control: a recessed track with one raised selection. */
+.studio-shell .ux-segment {
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--ds-r-control);
+  background: #e6ece6;
+  box-shadow: inset 0 0 0 1px #17231d0f;
+}
+.studio-shell .ux-segment button {
+  border-radius: calc(var(--ds-r-control) - 3px);
+  transition:
+    background-color var(--ds-fast) var(--ds-ease),
+    box-shadow var(--ds-fast) var(--ds-ease),
+    color var(--ds-fast) var(--ds-ease);
+}
+.studio-shell .ux-segment button[aria-pressed="true"] {
+  background: var(--ds-surface);
+  color: var(--ds-brand);
+  box-shadow:
+    0 1px 2px #17231d1f,
+    0 0 0 0.5px #17231d14;
+}
+
+/* Money and counts align in columns. */
+.studio-shell
+  :is(
+    .studio-money-display,
+    .ux-lines strong,
+    .ux-totals dd,
+    .finance-kpi-grid strong,
+    .ux-entry > span,
+    .ledger-summary dd,
+    .finance-annual-tile strong
+  ) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The mobile tab bar: translucent, anchored, and safe on devices with a home bar. */
+@media (max-width: 960px) {
+  .studio-shell .ux-mobile-nav {
+    background: #fffffff0;
+    border-top-color: var(--ds-line);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .studio-shell .ux-mobile-nav {
+      background: #ffffffc7;
+      backdrop-filter: saturate(1.8) blur(18px);
+    }
+  }
+  .studio-shell .ux-mobile-nav a {
+    border-radius: var(--ds-r-control);
+    transition: background-color var(--ds-fast) var(--ds-ease);
+  }
+}
+
+/* Sheets and dialogs arrive with a short, interruptible spring. */
+@media (prefers-reduced-motion: no-preference) {
+  .studio-shell .ux-sheet[open] {
+    animation: ds-sheet var(--ds-base) var(--ds-ease);
+  }
+  .studio-shell .ux-sheet[open]::backdrop {
+    animation: ds-fade var(--ds-base) ease;
+  }
+  .studio-shell .ux-toast {
+    animation: ds-sheet var(--ds-base) var(--ds-ease);
+  }
+  @keyframes ds-sheet {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes ds-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.studio-shell .ux-sheet::backdrop {
+  background: #0f1a1459;
+  backdrop-filter: blur(2px);
+}
+
+/* Reduced motion: keep every state change, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
