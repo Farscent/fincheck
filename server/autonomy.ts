@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { z } from "zod";
 import { MAX_MONEY, spendingRoom, type Snapshot } from "../shared/finance.ts";
 import { DomainError } from "./domain.ts";
@@ -18,7 +18,7 @@ export const fundingCategory = z.enum([
 ]);
 
 export function incomeRecommendation(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   amount: number,
@@ -42,7 +42,7 @@ export function incomeRecommendation(
 }
 
 export function simulateIncome(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   input: { amount: number; days: number; monthlyEssentials?: number },
@@ -59,7 +59,7 @@ export function simulateIncome(
 }
 
 export function simulatePurchase(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   amount: number,
@@ -86,7 +86,7 @@ export function simulatePurchase(
 }
 
 export function expenseFunding(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   key: string,
@@ -163,7 +163,7 @@ export function allocationDeltas(
 }
 
 export function allocationWarnings(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   before: Snapshot,
   after: Snapshot,
@@ -186,7 +186,7 @@ export function allocationWarnings(
 }
 
 export function currentAllocation(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
 ) {
@@ -245,7 +245,7 @@ export function currentAllocation(
 // Reverse the original credits where they still exist; fall back only to non-protected funds.
 // Report any remainder as uncovered, rather than taking unrelated savings or dropping history.
 export function reverseIncome(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   original: Deltas,

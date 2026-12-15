@@ -129,7 +129,7 @@ for (const directory of ["server", "shared"]) {
   try {
     watchers.push(
       watch(directory, { recursive: true }, (_event, name) => {
-        if (!name || !/\.(?:ts|js|json)$/.test(String(name))) return;
+        if (!name || !/\.(?:ts|m?js|json)$/.test(String(name))) return;
         clearTimeout(reloadTimer);
         reloadTimer = setTimeout(() => void restartApi(), 250);
       }),

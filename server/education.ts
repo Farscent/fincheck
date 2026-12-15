@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { z } from "zod";
 import { getEducationCatalog, educationSources } from "../shared/education.ts";
 import {
@@ -68,7 +69,7 @@ function earlierMonths(month: string, count: number) {
 }
 
 function cashMonths(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   from: string,
   to: string,
@@ -109,7 +110,7 @@ function progressView(row: ProgressRow) {
 }
 
 export function learningContext(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: State,
 ) {
@@ -158,7 +159,7 @@ export function learningContext(
 
 export function installEducation(
   app: Express,
-  db: DatabaseSync,
+  db: AppDatabase,
   load: (id: string) => State,
 ) {
   app.get("/api/education", (req: Req, res) => {
@@ -379,7 +380,7 @@ export function installEducation(
            total=excluded.total,
            completed_at=COALESCE(learning_results.completed_at, excluded.completed_at),
            updated_at=excluded.updated_at,
-           best_score=MAX(COALESCE(learning_results.best_score, learning_results.score), excluded.score)`,
+            best_score=${db.dialect === "postgres" ? "GREATEST" : "MAX"}(COALESCE(learning_results.best_score, learning_results.score), excluded.score)`,
       ).run(
         req.userId!,
         lesson.id,

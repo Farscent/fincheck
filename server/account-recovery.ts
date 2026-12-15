@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { randomBytes, createHash, scrypt as callback } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -13,7 +14,7 @@ export type MailConfig = {
 };
 // Shared by email delivery and an explicit filesystem-admin CLI, never a public token endpoint.
 export function createAccountToken(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   purpose: "reset" | "verify",
 ) {
@@ -88,7 +89,7 @@ export function mailConfiguration(env: NodeJS.ProcessEnv): MailConfig {
 }
 export function installRecovery(
   app: Express,
-  db: DatabaseSync,
+  db: AppDatabase,
   config: MailConfig,
 ) {
   app.get("/api/auth/recovery-status", (_req, res) =>

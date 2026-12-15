@@ -95,6 +95,11 @@ export function intentFor(question: string): CopilotIntent {
   )
     return "unsupported";
   if (
+    !/\b(how (to|do i (?:add|connect|open|set))|cara (menambah|hubung|menghubung|membuka)|interest|bunga)\b/i.test(q) &&
+    /\b(balance|balances|saldo|utang|owed|owe|remaining limit|sisa limit|limit tersisa)\b/i.test(q) &&
+    /\b(account|accounts|wallet|credit card|debit|savings|cash|rekening|akun|dompet|tabungan|tunai|kartu kredit|kartu debit)\b/i.test(q)
+  ) return "accountBalance";
+  if (
     /\b(how much (?:could|can) i.{0,20}save|berapa.{0,25}bisa (?:saya |aku )?(?:tabung|nabung)|savings capacity|kemampuan menabung)\b/.test(
       q,
     )

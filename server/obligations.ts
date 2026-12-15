@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { occurrences, today, addDays, period } from "../shared/dates.ts";
 import {
   allocate,
@@ -26,7 +27,7 @@ export function migrateObligations(db: DatabaseSync) {
  CREATE TABLE IF NOT EXISTS planning_windows(user_id TEXT PRIMARY KEY,start_date TEXT NOT NULL,end_date TEXT NOT NULL,days INTEGER NOT NULL);`);
 }
 export function bills(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   from: string,
   to: string,
@@ -100,11 +101,11 @@ export function bills(
         a.id.localeCompare(b.id),
     );
 }
-export function instance(db: DatabaseSync, userId: string, instanceId: string) {
+export function instance(db: AppDatabase, userId: string, instanceId: string) {
   const date = instanceId.slice(-10);
   return bills(db, userId, date, date).find((b) => b.instanceId === instanceId);
 }
-export function reservedTotal(db: DatabaseSync, userId: string) {
+export function reservedTotal(db: AppDatabase, userId: string) {
   return Number(
     (
       db
@@ -116,7 +117,7 @@ export function reservedTotal(db: DatabaseSync, userId: string) {
   );
 }
 export function ensureReservations(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
 ) {
@@ -124,7 +125,7 @@ export function ensureReservations(
     throw new DomainError("RESERVED_FUNDS", 409);
 }
 export function payment(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   billId: string,
   amount: number,
@@ -138,7 +139,7 @@ export function payment(
   return bill;
 }
 export function planContext(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
   amount: number,

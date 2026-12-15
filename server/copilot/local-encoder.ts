@@ -92,8 +92,23 @@ const concepts = [
     ],
   },
   {
+    passage: "ojk9-saving-habit-2019",
+    phrases: [
+      "payday savings habit",
+      "saving a little each payday",
+      "set aside money every payday",
+      "sisihkan sedikit uang",
+      "nabung setiap gajian",
+      "menabung rutin saat gajian",
+    ],
+  },
+  {
     passage: "ojk9-diversification-2019",
     phrases: [
+      "concentration risk",
+      "portfolio concentration",
+      "risiko konsentrasi",
+      "investasi di beberapa aset",
       "not put all my eggs in one basket",
       "spread my money across investments",
       "jangan taruh semua uang di satu investasi",

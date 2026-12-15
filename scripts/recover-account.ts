@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { openDb } from "../server/db.ts";
 import { createAccountToken } from "../server/account-recovery.ts";
+import { openPostgresDb } from "../server/postgres.ts";
 if (existsSync(".env")) process.loadEnvFile(".env");
 if (process.env.NODE_ENV === "production")
   throw new Error(
@@ -36,11 +37,14 @@ if (
 )
   throw new Error("Recovery origin must be a loopback application origin.");
 const path = process.env.DATABASE_PATH?.trim() || "./data/ruang.sqlite";
-if (!existsSync(path))
+const postgres = Boolean(process.env.SUPABASE_DB_URL?.trim());
+if (process.env.FINCHECK_DATABASE === "supabase" && !postgres)
+  throw new Error("SUPABASE_DB_URL is required for recovery on Supabase.");
+if (!postgres && !existsSync(path))
   throw new Error(
     "Configured database does not exist; no database was created.",
   );
-const db = openDb(path);
+const db = postgres ? openPostgresDb() : openDb(path);
 try {
   const user = db.prepare("SELECT id FROM users WHERE email=?").get(email) as
     { id: string } | undefined;

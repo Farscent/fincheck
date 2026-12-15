@@ -43,6 +43,9 @@ const path = process.env.DATABASE_PATH?.trim() || "./data/ruang.sqlite";
 const db = openDb(path);
 const tables = [
   "ledger_origins",
+  "account_transfers",
+  "category_limits",
+  "money_accounts",
   "bills",
   "bill_reservations",
   "planning_windows",

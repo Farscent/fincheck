@@ -22,9 +22,10 @@ import {
   type MoneyAccount,
 } from "../shared/accounts.ts";
 import { today } from "../shared/dates.ts";
+import { testDatabase } from "./test-database.ts";
 
 async function fixture() {
-  const db = openDb(":memory:"),
+  const db = testDatabase(),
     server = createApp(db).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

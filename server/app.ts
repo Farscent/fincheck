@@ -12,7 +12,7 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import {
   allocate,
   explain,
@@ -143,7 +143,7 @@ function empty(name: string): State {
     revision: 0,
   };
 }
-export function createApp(db: DatabaseSync, config: Config = {}) {
+export function createApp(db: AppDatabase, config: Config = {}) {
   const app = express();
   if (config.trustProxy) app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -497,7 +497,9 @@ export function createApp(db: DatabaseSync, config: Config = {}) {
       .strict()
       .parse(req.body);
     db.prepare(
-      "UPDATE accounts SET state=json_set(state,'$.guideFinished',json('true')) WHERE user_id=?",
+      db.dialect === "postgres"
+        ? "UPDATE accounts SET state=jsonb_set(state::jsonb,'{guideFinished}','true'::jsonb)::text WHERE user_id=?"
+        : "UPDATE accounts SET state=json_set(state,'$.guideFinished',json('true')) WHERE user_id=?",
     ).run(req.userId!);
     res.json({ finished: true });
   });
@@ -604,7 +606,7 @@ export function createApp(db: DatabaseSync, config: Config = {}) {
       );
       assertLedger(db, req.userId!, state);
       save(req.userId!, state);
-      db.prepare("INSERT INTO events VALUES (?,?,?,?,?,?)").run(
+      db.prepare("INSERT INTO events(id,user_id,kind,payload,created_at,command_id) VALUES (?,?,?,?,?,?)").run(
         eventId,
         req.userId!,
         kind,

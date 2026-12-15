@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "../database.ts";
 import { addDays, period, today } from "../../shared/dates.ts";
 import type { CopilotAnswer, CopilotRequest } from "../../shared/copilot.ts";
 import {
@@ -14,6 +14,8 @@ import { simulateIncome, simulatePurchase } from "../autonomy.ts";
 import { learningContext } from "../education.ts";
 import { monthlySummary, sum, transactions, vector } from "../ledger.ts";
 import { bills, planContext } from "../obligations.ts";
+import { accountMovements, listAccounts } from "../account-store.ts";
+import { accountFigures, isCredit } from "../../shared/accounts.ts";
 import {
   isNextStepQuestion,
   productAnswer,
@@ -30,6 +32,7 @@ import {
 
 const personal = new Set<CopilotAnswer["intent"]>([
   "summary",
+  "accountBalance",
   "savings",
   "cashflow",
   "spending",
@@ -53,7 +56,7 @@ export async function answerCopilot(
     previousQuery,
     rememberQuery,
   }: {
-    db: DatabaseSync;
+    db: AppDatabase;
     userId: string;
     load: () => State;
     search?: typeof retrieveEducation;
@@ -175,7 +178,7 @@ export async function answerCopilot(
       COALESCE(SUM(CASE WHEN kind = 'expense' THEN amount ELSE 0 END), 0) expenses
       FROM transactions WHERE user_id = ? AND voided = 0
       AND kind IN ('income', 'expense') AND transaction_date BETWEEN ? AND ?
-      AND (? IS NULL OR (kind = 'expense' AND category = ?))`,
+       AND (CAST(? AS TEXT) IS NULL OR (kind = 'expense' AND category = ?))`,
         )
         .get(
           userId,
@@ -347,6 +350,34 @@ export async function answerCopilot(
   const state = load();
   answer.financeRevision = state.revision;
   switch (intent) {
+    case "accountBalance": {
+      const accounts = listAccounts(db, userId);
+      const normalize = (value: string) => value.normalize("NFKC").toLowerCase().trim();
+      const q = normalize(question);
+      const named = q.match(/["“]([^"”]+)["”]/)?.[1];
+      const names = named ? accounts.filter(account => normalize(account.name) === named) : accounts.filter(account => {
+        const name = normalize(account.name);
+        return name.length >= 3 && (` ${q.replace(/[^\p{L}\p{N}]+/gu, " ")} `).includes(` ${name.replace(/[^\p{L}\p{N}]+/gu, " ")} `);
+      });
+      const kind = /\b(credit card|kartu kredit)\b/.test(q) ? "credit" : /\b(debit|kartu debit)\b/.test(q) ? "debit" : /\b(savings|tabungan)\b/.test(q) ? "savings" : /\b(cash|tunai)\b/.test(q) ? "cash" : null;
+      const matching = named || names.length ? names : accounts.filter(account => !kind || account.kind === kind);
+      if (matching.length !== 1) {
+        missing(matching.length ? "pickAccountBalance" : "accountBalanceMissing");
+        for (const account of matching.slice(0, 5)) link(`/accounts/${account.id}`, account.name || t(`balanceKind_${account.kind}`));
+        link("/accounts", t("openMoneyAccounts"));
+        break;
+      }
+      const [account] = matching;
+      const name = account.name || t(`balanceKind_${account.kind}`);
+      const figures = accountFigures(account, accountMovements(db, userId), asOf.slice(0, 7), asOf);
+      if (isCredit(account)) {
+        metric(t("accountOwed"), figures.owed);
+        if (figures.available !== null) metric(t("accountLimitRemaining"), figures.available);
+      } else metric(t("accountRecordedBalance"), figures.balance);
+      say(t("accountRecordedAsOf", { account: name, date: formatDate(asOf, locale) }), "fact");
+      link(`/accounts/${account.id}`, name);
+      break;
+    }
     case "transactions": {
       const found = lookupTransactions(
         db,
