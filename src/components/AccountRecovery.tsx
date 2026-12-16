@@ -28,7 +28,12 @@ export function AccountRecovery({
           ? "reset"
           : "request",
     ),
-    [token, setToken] = useState(params.get("token") ?? ""),
+    [token, setToken] = useState(
+      () =>
+        new URLSearchParams(location.hash.slice(1)).get("token") ??
+        params.get("token") ??
+        "",
+    ),
     [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -125,8 +130,8 @@ export function AccountRecovery({
                 <input
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  minLength={64}
-                  maxLength={64}
+                  minLength={32}
+                  maxLength={128}
                   required
                   autoComplete="off"
                 />

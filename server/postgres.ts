@@ -11,14 +11,14 @@ export function postgresSql(sql: string) {
   return sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\?/g, (part) => part === "?" ? `$${++n}` : part);
 }
 
-export function openPostgresDb(env = process.env): AppDatabase & { close(): void } {
+export function openPostgresDb(env = process.env, requestScoped = false): AppDatabase & { close(): void } {
   const options = postgresOptions(env);
   const { port1, port2 } = new MessageChannel();
   const signal = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL("./postgres-thread.mjs", import.meta.url), {
     // The transport is plain ESM, so it does not depend on tsx's loader or the parent CLI flags.
     execArgv: [],
-    workerData: { port: port2, signal: signal.buffer, options, schemaVersion: SCHEMA_VERSION, lock: PRIVATE_DATABASE_LOCK },
+    workerData: { port: port2, signal: signal.buffer, options, schemaVersion: SCHEMA_VERSION, lock: PRIVATE_DATABASE_LOCK, requestScoped },
     transferList: [port2],
   });
   let closed = false;

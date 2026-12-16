@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build --configLoader runner",
+    "build:vercel": "npm run build && node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node --import tsx server/index.ts",
     "test": "tsx --test tests/*.test.ts",
@@ -46,6 +47,7 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
+    "esbuild": "^0.28.2",
     "prettier": "https://registry.npmjs.org/prettier/-/prettier-3.10.1.tgz",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.8.3",

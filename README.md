@@ -103,6 +103,8 @@ The [QA guide](docs/QA.md) covers desktop and mobile browser tests, retrieval ev
 
 ## Deployment and remaining work
 
+For [Vercel with Supabase Auth and PostgreSQL](docs/DEPLOYMENT.md#vercel-and-supabase-auth), use `npm run build:vercel`. This packages the site and API together. The standalone server below uses local password authentication.
+
 Use a single Node service with HTTPS. The managed **Supabase PostgreSQL** database provides durable storage when `FINCHECK_DATABASE=supabase`; `DATABASE_PATH` remains the fallback for local SQLite runs. The provided Docker definition has not been built/deployed in this environment. Actual email delivery, production hosting, scheduled off-host backups and operational monitoring still require configuration and verification. If using SQLite, never place the file on an ephemeral host or a multi-writer network filesystem.
 
 The public education corpus uses original bilingual passages with verified OJK, Bank Indonesia and LPS references. See [the source registry](docs/FINANCIAL_KNOWLEDGE_SOURCES.md).

@@ -1,7 +1,7 @@
 import { workerData } from "node:worker_threads";
 import pg from "pg";
 
-const { port, signal, options, schemaVersion, lock } = workerData;
+const { port, signal, options, schemaVersion, lock, requestScoped } = workerData;
 const status = new Int32Array(signal);
 const numeric = (text) => {
   const value = Number(text);
@@ -54,7 +54,9 @@ async function connect(initial = false) {
       return false;
     }
     const acquired = await next.query(
-      "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
+      requestScoped
+        ? "SELECT pg_advisory_lock($1::bigint), true AS acquired"
+        : "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
       [lock],
     );
     if (!acquired.rows[0].acquired) {
@@ -85,6 +87,12 @@ try {
         const old = client;
         client = null;
         cache.clear();
+        if (old && requestScoped) {
+          try {
+            if (inTransaction) await old.query("ROLLBACK");
+            await old.query("SELECT pg_advisory_unlock($1::bigint)", [lock]);
+          } catch { /* Disconnect also releases the session lock. */ }
+        }
         try {
           await old?.end();
         } catch {}
@@ -93,6 +101,7 @@ try {
         return;
       }
       try {
+        if (!client && requestScoped) return reply({ error: "DISCONNECTED", fatal: true });
         if (!client && !(await connect(false))) return;
         const sql = text.trim().toUpperCase();
         const control = ["BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE"].includes(sql);
@@ -111,7 +120,7 @@ try {
             /^08/.test(error.code ?? "") ||
             ["57P01", "57P02", "57P03"].includes(error.code) ||
             /Connection terminated|ECONNRESET|ECONNREFUSED/.test(error.message ?? "");
-          if (!connectionLost || control || inTransaction) throw error;
+          if (!connectionLost || requestScoped || !read) throw error;
           // Reads can retry once on a fresh connection without changing data.
           disconnect();
           if (!(await connect(false))) return;
