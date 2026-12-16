@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openDb } from "../server/db.ts";
+import { testDatabase } from "./test-database.ts";
 import { createApp } from "../server/app.ts";
 import { copilotDisclosureVersion } from "../shared/copilot.ts";
 import { today } from "../shared/dates.ts";
@@ -15,7 +15,7 @@ import { insertTransaction } from "../server/ledger.ts";
 import { answerCopilot } from "../server/copilot/answer.ts";
 
 test("transaction answers read only matching active entries for the consenting account", async () => {
-  const db = openDb(":memory:");
+  const db = testDatabase();
   const user = db.prepare(
     "INSERT INTO users(id,email,password,name,created_at) VALUES(?,?,?,?,?)",
   );
@@ -241,7 +241,7 @@ test("assistant routes bilingual intent and rejects ambiguous, negative or date-
 });
 
 test("grounded endpoint scopes access, matches manual simulation and validates citations without inference", async () => {
-  const db = openDb(":memory:");
+  const db = testDatabase();
   const server = createApp(db).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const base =

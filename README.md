@@ -6,7 +6,7 @@
 
 FinCheck is a bilingual adaptive financial copilot for Indonesia. Every income event becomes a reviewed plan: cover essentials first, build emergency resilience, then fund goals and flexible spending. It supports irregular income and makes funding shortfalls explicit.
 
-Built with **React 19, Vite, TypeScript, Tailwind CSS v4, Radix UI, Express and SQLite**. Shared shadcn-style components and theme tokens are in `src/components/ui` and `src/finance-ui.css`. Financial records are user-entered planning records, not verified bank balances.
+Built with **React 19, Vite, TypeScript, Tailwind CSS v4, Radix UI, Express and Supabase PostgreSQL** (with a SQLite fallback for local development and tests). The private ledger, accounts and learning progress live in a server-only `fincheck_private` schema; the public education index remains a separate local SQLite file. Shared shadcn-style components and theme tokens are in `src/components/ui` and `src/finance-ui.css`. Financial records are user-entered planning records, not verified bank balances.
 
 Start with the [engineering handover](docs/HANDOVER.md) for the current release, demo walkthrough, and code map.
 
@@ -55,7 +55,21 @@ See the [accounting rules](docs/FINANCIAL_ACCOUNTING.md) for ledger, reserve, an
 
 ## Server configuration
 
-Use Node 22.15 or newer. Set the server-only variables in [.env.example](.env.example) as needed. Use DATABASE_PATH for the private SQLite file and FINCHECK_KNOWLEDGE_DIR for the independent public vector index. Both are created on startup. FinCheck requires no inference service, model, or AI credential.
+Use Node 22.15 or newer. Set the server-only variables in [.env.example](.env.example) as needed. FinCheck requires no inference service, model, or AI credential.
+
+### Supabase backend
+
+FinCheck's API keeps its own authentication and financial engine. It connects directly to the project's PostgreSQL database over the server-side connection; the Supabase publishable/anon key and browser SDK are not used and must not be used to write the private schema.
+
+1. In **Supabase → Connect**, copy the **Session pooler** PostgreSQL URI (port **5432**). Do not use the transaction pooler on port 6543; multi-statement transactions are required.
+2. In the ignored local `.env` (never commit it), set `FINCHECK_DATABASE=supabase`, `SUPABASE_DB_URL` with your database password (URL-encode special characters), and optionally `SUPABASE_DB_CA_FILE=./supabase/prod-ca-2021.crt` for verified TLS. `SUPABASE_URL` is the project URL `https://<project-ref>.supabase.co`.
+3. Install dependencies and create the private schema: `npm ci` then `npm run db:migrate`. This creates `fincheck_private` with row-level security enabled and API schema access revoked. The migration file is [supabase/migrations/20261216000100_fincheck_private.sql](supabase/migrations/20261216000100_fincheck_private.sql).
+4. Transfer existing local data into an **empty** FinCheck schema if needed: `npm run db:import-sqlite -- --student-only` copies only the labeled Test demo (`test@gmail.com`); omit `--student-only` and use `--all-users` to copy every account. Existing password hashes carry over; old sessions and reset tokens do not. The SQLite source is backed up to a temporary snapshot, upgraded, validated with ledger and reservation checks, and the import is all-or-nothing. It refuses to overwrite a destination that already has users.
+5. Start with `npm run dev` or `npm run build && npm start`. Without `SUPABASE_DB_URL`, FinCheck uses `DATABASE_PATH` and local SQLite, which remains the default for tests and offline development.
+
+The API process owns a PostgreSQL advisory lock so only one FinCheck runtime can use the schema at a time; maintenance commands refuse to run while it is held. PostgreSQL requires TLS with certificate verification. Reconnectable read-through caching is invalidated on every write in the runtime; direct database edits require stopping the runtime and restarting it. To migrate between databases, stop the runtime, take a backup, and use Supabase's backup/restore or `pg_dump` tooling.
+
+Run `npm run test:postgres` to exercise the real PostgreSQL adapter. It starts a disposable loopback Postgres container (Docker required), applies the schema, and runs account, ledger, learning, assistant and adapter tests. Normal `npm test` stays SQLite-only and never calls the hosted project.
 
 ## Language and app installation
 
@@ -75,7 +89,7 @@ npm run account:recover -- your-email@example.com
 
 Open the terminal's printed link and choose a new password. This does not reveal the previous password or send email. Reset revokes old sessions and preserves financial records. This maintenance command is disabled in production. Never share or commit reset links.
 
-If the app reports an incompatible server, stop old FinCheck processes, restart `npm run dev`, then refresh. API v4 requires matching frontend and backend builds. See the [handover](docs/HANDOVER.md#troubleshooting).
+If the app reports an incompatible server, stop old FinCheck processes, restart `npm run dev`, then refresh. API v5 requires matching frontend and backend builds. See the [handover](docs/HANDOVER.md#troubleshooting).
 
 ## Verification
 
@@ -89,7 +103,7 @@ The [QA guide](docs/QA.md) covers desktop and mobile browser tests, retrieval ev
 
 ## Deployment and remaining work
 
-Use a single Node service with HTTPS and a **persistent SQLite volume**. The provided Docker definition has not been built/deployed in this environment. Actual email delivery, production hosting, scheduled off-host backups and operational monitoring still require configuration and verification. SQLite on an ephemeral filesystem is not production persistence.
+Use a single Node service with HTTPS. The managed **Supabase PostgreSQL** database provides durable storage when `FINCHECK_DATABASE=supabase`; `DATABASE_PATH` remains the fallback for local SQLite runs. The provided Docker definition has not been built/deployed in this environment. Actual email delivery, production hosting, scheduled off-host backups and operational monitoring still require configuration and verification. If using SQLite, never place the file on an ephemeral host or a multi-writer network filesystem.
 
 The public education corpus uses original bilingual passages with verified OJK, Bank Indonesia and LPS references. See [the source registry](docs/FINANCIAL_KNOWLEDGE_SOURCES.md).
 

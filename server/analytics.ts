@@ -1,8 +1,8 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { today } from "../shared/dates.ts";
 
 /** Cash flow only: internal allocations, opening adjustments and voided records are excluded. */
-export function cashFlowYear(db: DatabaseSync, userId: string, year: number) {
+export function cashFlowYear(db: AppDatabase, userId: string, year: number) {
   const cash = "user_id=? AND voided=0 AND kind IN ('income','expense')";
   const end = `${year + 1}-01-01`;
   const totals = db

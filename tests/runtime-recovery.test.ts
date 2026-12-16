@@ -83,7 +83,7 @@ test("recovery availability is public and local maintenance links reset password
       ],
       {
         cwd: process.cwd(),
-        env: { ...process.env, NODE_ENV: "test", DATABASE_PATH: path },
+        env: { ...process.env, NODE_ENV: "test", DATABASE_PATH: path, SUPABASE_DB_URL: "", FINCHECK_DATABASE: "sqlite" },
         encoding: "utf8",
       },
     );
@@ -96,6 +96,8 @@ test("recovery availability is public and local maintenance links reset password
         env: {
           ...process.env,
           NODE_ENV: "test",
+          SUPABASE_DB_URL: "",
+          FINCHECK_DATABASE: "sqlite",
           DATABASE_PATH: path,
           FRONTEND_PORT: new URL(origin).port,
         },

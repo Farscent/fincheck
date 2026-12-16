@@ -1,5 +1,5 @@
 import type { Express, Request } from "express";
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -98,7 +98,7 @@ const transferFields = {
 
 export function installAccounts(
   app: Express,
-  db: DatabaseSync,
+  db: AppDatabase,
   { load, command }: Dependencies,
 ) {
   /** Zero-sum history written before accounts existed belongs to the default account. */

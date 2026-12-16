@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../server/app.ts";
-import { openDb } from "../server/db.ts";
+import { testDatabase } from "./test-database.ts";
 import { today, addDays, occurrences, period } from "../shared/dates.ts";
 import { transactions, vector, sum } from "../server/ledger.ts";
 async function fixture(initial = 0) {
-  const db = openDb(":memory:"),
+  const db = testDatabase(),
     server = createApp(db).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -833,11 +833,7 @@ test("new resources enforce ownership and detect ledger divergence without chang
       404,
     );
     assert.deepEqual(await f.state(), before);
-    const user = (
-      f.db
-        .prepare("SELECT id FROM users ORDER BY rowid DESC LIMIT 1")
-        .get() as { id: string }
-    ).id;
+    const user = before.accountId;
     const corrupt = structuredClone(before);
     corrupt.balances.flexible = 999;
     f.db

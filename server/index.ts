@@ -29,7 +29,11 @@ async function main() {
   );
   const databasePath =
     process.env.DATABASE_PATH?.trim() || "./data/ruang.sqlite";
+  const postgres = !!process.env.SUPABASE_DB_URL?.trim();
+  if (process.env.FINCHECK_DATABASE === "supabase" && !postgres)
+    throw new Error("SUPABASE_DB_URL is required when FINCHECK_DATABASE=supabase.");
   if (
+    !postgres &&
     resolve(knowledgeDir, publicIndexName).toLowerCase() ===
     resolve(databasePath).toLowerCase()
   )
@@ -47,8 +51,9 @@ async function main() {
       "[FinCheck] Education vector index unavailable. Using keyword search.",
     );
   }
-  // Keep the established filename: rebranding must not replace a user's database.
-  const db = openDb(databasePath);
+  const db = postgres
+    ? (await import("./postgres.ts")).openPostgresDb()
+    : openDb(databasePath);
   const app = express();
   const options = {
     secureCookie: process.env.COOKIE_SECURE === "true",
@@ -101,6 +106,7 @@ async function main() {
       `[FinCheck] ${development ? "API" : "Application"}: http://127.0.0.1:${apiPort}`,
     );
     console.log(`[FinCheck] Health: http://127.0.0.1:${apiPort}/api/health`);
+    console.log(`[FinCheck] Private data: ${postgres ? "PostgreSQL" : "SQLite"}.`);
   });
   let closing = false;
   const shutdown = () => {

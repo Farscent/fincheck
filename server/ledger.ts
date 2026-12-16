@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { randomUUID } from "node:crypto";
 import {
   MAX_MONEY,
@@ -76,7 +77,7 @@ export function applyDeltas(state: Snapshot, deltas: Deltas) {
   }
 }
 export function insertTransaction(
-  db: DatabaseSync,
+  db: AppDatabase,
   transaction: Omit<Transaction, "version" | "voided">,
 ) {
   db.prepare(
@@ -100,7 +101,7 @@ export function insertTransaction(
     transaction.account_id ?? null,
   );
 }
-export function transactions(db: DatabaseSync, userId: string): Transaction[] {
+export function transactions(db: AppDatabase, userId: string): Transaction[] {
   return (
     db
       .prepare(
@@ -239,7 +240,7 @@ export function migrateLedger(db: DatabaseSync) {
   }
 }
 export function recordFinancialCommand(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   eventId: string,
   kind: string,
@@ -313,7 +314,7 @@ export function recordFinancialCommand(
   });
 }
 export function monthlySummary(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   month: string,
 ) {
@@ -420,7 +421,7 @@ export function monthlySummary(
 }
 
 export function assertLedger(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   state: Snapshot,
 ) {

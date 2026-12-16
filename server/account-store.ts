@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { randomUUID } from "node:crypto";
 import {
   isCredit,
@@ -56,7 +57,7 @@ export function migrateAccounts(db: DatabaseSync) {
 }
 
 export function listAccounts(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   includeArchived = false,
 ): MoneyAccount[] {
@@ -70,7 +71,7 @@ export function listAccounts(
 }
 
 export function findAccount(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   accountId: string,
 ): MoneyAccount | undefined {
@@ -92,7 +93,7 @@ export type NewAccount = {
   openingOwed?: number;
 };
 export function insertAccount(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   input: NewAccount,
   at = new Date().toISOString(),
@@ -132,7 +133,7 @@ export function insertAccount(
  * Every user always has one, so an old client or a seed never leaves money
  * unassigned. The default starts empty: it is a place, not a balance.
  */
-export function primaryAccountId(db: DatabaseSync, userId: string) {
+export function primaryAccountId(db: AppDatabase, userId: string) {
   const row = db
     .prepare(
       "SELECT id FROM money_accounts WHERE user_id=? AND archived=0 AND kind<>'credit' ORDER BY sort,created_at,id LIMIT 1",
@@ -143,7 +144,7 @@ export function primaryAccountId(db: DatabaseSync, userId: string) {
 
 /** Resolve a client-supplied account for a new record, or fall back to the default. */
 export function resolveAccount(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   accountId: string | undefined,
   purpose: "income" | "expense",
@@ -159,7 +160,7 @@ export function resolveAccount(
 
 /** Every dated effect on any account, derived only from the ledger and transfers. */
 export function accountMovements(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
 ): AccountMovement[] {
   const primary = primaryAccountId(db, userId);
@@ -221,7 +222,7 @@ export function accountMovements(
 }
 
 /** Records must point at the user's own accounts; anything else is a reconciliation failure. */
-export function accountsConsistent(db: DatabaseSync, userId: string) {
+export function accountsConsistent(db: AppDatabase, userId: string) {
   const stray = db
     .prepare(
       `SELECT

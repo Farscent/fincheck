@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "../database.ts";
 import { addDays, period, validDate } from "../../shared/dates.ts";
 import type { Transaction } from "../ledger.ts";
 import {
@@ -8,7 +8,7 @@ import {
 } from "./intent.ts";
 
 export function lookupTransactions(
-  db: DatabaseSync,
+  db: AppDatabase,
   userId: string,
   question: string,
   asOf: string,
@@ -67,8 +67,8 @@ export function lookupTransactions(
      FROM transactions
      WHERE user_id = ? AND voided = 0 AND kind IN ('income','expense')
        AND transaction_date BETWEEN ? AND ? AND transaction_date <= ?
-       AND (? IS NULL OR kind = ?)
-       AND (? IS NULL OR instr(lower(description), lower(?)) > 0 OR lower(category) = lower(?))
+        AND (CAST(? AS TEXT) IS NULL OR kind = ?)
+        AND (CAST(? AS TEXT) IS NULL OR ${db.dialect === "postgres" ? "strpos" : "instr"}(lower(description), lower(?)) > 0 OR lower(category) = lower(?))
      ORDER BY transaction_date ${direction}, created_at ${direction}, id ${direction}
      LIMIT ?`,
     )

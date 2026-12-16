@@ -20,6 +20,9 @@
     "shared",
     "tests",
     "scripts/seed-student.ts",
+    "scripts/import-sqlite.ts",
+    "scripts/migrate-supabase.ts",
+    "scripts/test-postgres.ts",
     "scripts/evaluate-knowledge.ts",
     "scripts/knowledge-vectors.ts",
     "vite.config.ts"

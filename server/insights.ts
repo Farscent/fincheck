@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import type { Snapshot } from "../shared/finance.ts";
 import type { FinancialInsight } from "../shared/insights.ts";
 import { period, today } from "../shared/dates.ts";
@@ -7,7 +7,7 @@ import { accountMovements, listAccounts } from "./account-store.ts";
 import { monthlySummary } from "./ledger.ts";
 
 export function financialInsights(
-  db: DatabaseSync,
+  db: AppDatabase,
   user: string,
   state: Snapshot,
 ): FinancialInsight[] {

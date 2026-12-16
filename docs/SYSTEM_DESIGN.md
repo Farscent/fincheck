@@ -2,6 +2,8 @@
 
 FinCheck is a planning tool, in Indonesian and English, that helps people decide what to do with money when it arrives: essentials first, then an emergency fund, then goals. People enter their own records. It is not a bank or a wallet, and it never moves real money.
 
+The private PostgreSQL schema is the server-side Supabase backend. The browser still talks only to the FinCheck API; Supabase publishable keys are not used by FinCheck, and the `fincheck_private` schema is not exposed to Supabase's Data API. Keep the database connection URL and password server-only.
+
 This is the high-level overview. For detail, see the [product specification](PRODUCT_SPEC.md), [accounting rules](FINANCIAL_ACCOUNTING.md), [architecture and privacy notes](ARCHITECTURE.md) and [deployment guide](DEPLOYMENT.md).
 
 ## System overview
@@ -26,7 +28,7 @@ flowchart TB
     end
 
     demodb[("Demo workspaces<br/>in memory, two hours")]
-    ledger[("Private ledger<br/>SQLite file")]
+    ledger[("Private ledger<br/>Supabase PostgreSQL · fincheck_private")]
     index[("Public knowledge<br/>SQLite search index")]
     mail["Resend email<br/>optional"]
 
@@ -50,18 +52,19 @@ flowchart TB
 - Sign-in, registration and recovery run before the session step, because the person has no session yet.
 - Each demo visitor gets a separate copy of the app, with the same checks, routes and calculations, running on its own in-memory database.
 - Category limits, language and learning progress are saved directly, outside the money write transaction.
-- Resend is the only outside service. There is no bank connection and no AI model.
+- Resend is the only outside service for email; private financial data is stored in Supabase PostgreSQL when enabled. There is no bank connection and no AI model.
 
 | Part                                  | Where to start in the code                                                                                                                |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Startup, request gate and main routes | [server/index.ts](../server/index.ts) · [server/app.ts](../server/app.ts) · [server/demo.ts](../server/demo.ts)                           |
+| Private database adapter              | [server/database.ts](../server/database.ts) · [server/postgres.ts](../server/postgres.ts) · [supabase/migrations](../supabase/migrations) |
 | Ledger, accounts and bills            | [server/ledger.ts](../server/ledger.ts) · [server/accounts.ts](../server/accounts.ts) · [server/obligations.ts](../server/obligations.ts) |
 | Shared calculations                   | [shared/finance.ts](../shared/finance.ts) · [shared/accounts.ts](../shared/accounts.ts)                                                   |
 | Ask FinCheck                          | [server/copilot/answer.ts](../server/copilot/answer.ts) · [server/copilot/knowledge-search.ts](../server/copilot/knowledge-search.ts)     |
 
 ## Saving a money record
 
-Recording income or an expense, editing an entry, moving money and funding a goal all use the same steps, inside one SQLite transaction. A record is saved completely or not at all.
+Recording income or an expense, editing an entry, moving money and funding a goal all use the same steps, inside one database transaction (PostgreSQL/Supabase in the hosted backend or SQLite in local fallback). A record is saved completely or not at all.
 
 ```mermaid
 flowchart TB
@@ -145,27 +148,31 @@ Payments, bank connections, credit scoring, personal investment advice, and auto
 
 ## Trade-offs
 
-| Choice                       | What it gives                                                   | What it costs                                                                      |
-| ---------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| One process with SQLite      | Simple to run, and a money change is one local transaction      | One server only. Growing past it needs a different database and shared rate limits |
-| Manual entry                 | No bank credentials or bank access                              | Balances are only as accurate as what people record                                |
-| Rules instead of an AI model | Exact amounts, no outside service, questions stay on the server | Understands fewer phrasings                                                        |
-| Short-lived data in memory   | Demos and assistant follow-ups never reach the private ledger   | A restart clears them, along with rate limits and any unsent account email         |
+| Choice                                       | What it gives                                                                         | What it costs                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| One process with Supabase PostgreSQL         | Durable managed storage, one transactional money command, private schema with RLS      | One API process at a time (advisory lock). Scaling past it needs a shared rate limiter and a reviewed multi-writer design |
+| Manual entry                                 | No bank credentials or bank access                                                    | Balances are only as accurate as what people record                                            |
+| Rules instead of an AI model                 | Exact amounts, no outside service, questions stay on the server                       | Understands fewer phrasings                                                                    |
+| Short-lived data in memory                   | Demos and assistant follow-ups never reach the private database                       | A restart clears them, along with rate limits and any unsent account email                      |
+| Read-through cache per runtime               | Avoids re-fetching the full ledger for each summary; warm requests stay quick         | Cleared on every write; direct database edits require stopping and restarting the runtime      |
 
-## Status on 15 December 2026
+## Status on 16 December 2026
 
-It works locally. It is not ready for the public yet.
+It works locally and its hosted backend is connected to the Supabase project. It is not ready for public hosting yet.
 
 **Working**
 
-- All 79 automated tests and the type check pass on `dev`.
-- The production build passed in the [12 December sprint report](SPRINT_ACCOUNTS.md).
-- Backup and restore worked on disposable databases.
+- SQLite test suite: 80 passed; PostgreSQL parity suite (disposable container): 30 passed; type check and production build pass on `dev`.
+- Supabase project schema applied (`fincheck_private`, schema version 1, 21 tables, RLS enabled; paid/hosted plan access not required for this schema). The labeled Test demo was imported with 4,593 transactions across 60 months. No sessions or reset tokens were copied.
+- Hosted smoke test passed: sign-in, dashboard, September history, Analytics, Learn and Ask FinCheck against Supabase. Warm API responses are roughly 0.3–0.45 s; the first cold summary can take ~6 s while it fetches and caches the ledger. A `SELECT`/write test confirmed cache invalidation.
+- Ask FinCheck answers questions about specific account/card records using a deterministic, consenting lookup (account balances, card owed and remaining limit) and routes balance questions through the same consent rules.
+- The education retrieval holdout now passes **12/12** after reviewed bilingual concept phrasings were added for diversification and payday saving. Unsupported query rejection remains 8/8.
+- SQLite backup and restore passed on disposable databases. Supabase restore was not exercised.
 
 **Still open**
 
 - No public hosting. The Docker image has not been built or deployed.
 - Email delivery, scheduled off-site backups and monitoring are not set up.
-- Education search found the right source for 10 of 12 test questions, below the 90% target. See the [QA guide](QA.md).
-- Ask FinCheck cannot yet answer questions about a specific account or card balance.
+- No live browser test of the standalone production build against Supabase; the verified hosted flow ran through the development server.
+- Hosted DB latency is noticeable on cold summaries; further query-level optimization or indexing may be needed before real user volume.
 - No full accessibility audit with a screen reader.

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openDb } from "../server/db.ts";
+import { testDatabase } from "./test-database.ts";
 import { createApp } from "../server/app.ts";
 import { getEducationCatalog } from "../shared/education.ts";
 import { period, today } from "../shared/dates.ts";
 
 test("course progress and a lower retake do not touch money or erase completion", async () => {
-  const db = openDb(":memory:"),
+  const db = testDatabase(),
     app = createApp(db, { publicOrigin: "http://127.0.0.1" }).listen(
       0,
       "127.0.0.1",

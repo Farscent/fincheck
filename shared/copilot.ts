@@ -15,6 +15,7 @@ export type CopilotRequest = {
 };
 export type CopilotIntent =
   | "summary"
+  | "accountBalance"
   | "savings"
   | "cashflow"
   | "spending"

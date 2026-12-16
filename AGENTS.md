@@ -13,7 +13,9 @@ Before changing the product, run and inspect the existing MVP with a disposable 
 - Prefer plain bilingual terms, accessible dialogs and immediate balance refresh. Preserve curated, sourced lessons, including accurate product guidance.
 
 ## Architecture
-- React and TypeScript frontend; Express API; SQLite on the server. Keep financial calculations pure and shared in `shared/finance.ts`.
+- React and TypeScript frontend; Express API; **Supabase PostgreSQL** (`fincheck_private` schema) for the private ledger, with SQLite kept as the local fallback and test backend. Keep financial calculations pure and shared in `shared/finance.ts`. Both drivers implement `AppDatabase` in `server/database.ts`; a new query must work on both and use portable SQL (or explicit dialect branches).
+- The Supabase client is server-only (`server/postgres.ts`, `server/postgres-config.ts`, `server/postgres-thread.mjs`). The server owns auth, financial writes, row-level security and backend transactions. Do not expose the private schema or use `NEXT_PUBLIC_`/`VITE_` Supabase settings in the browser. The direct/session-pooler connection on port 5432 is required (not transaction pooler 6543). TLS must be verified; `SUPABASE_DB_TLS=local` is only for loopback PostgreSQL. Run schema changes via `supabase/migrations` and bump `SCHEMA_VERSION`.
+- Only one API runtime may own the PostgreSQL schema (advisory lock) and its in-process cache must be invalidated on writes. The connection worker executes synchronous financial command bodies one at a time; do not split a command across async boundaries. Maintenance/import commands require the API stopped. Never run the import scripts against a non-empty destination or copy sessions/reset tokens.
 - Money inputs and reserves are nonnegative safe integers in Indonesian rupiah. No floating-point currency storage. An income receipt is conserved across approved allocations, unallocated funds and coverage of previous uncovered spending. Recorded net funds may be negative; allocation buckets may not.
 - Essential obligations, including minimum debt payments, are first in recommendations. Explicit reservations remain protected. Explain essential shortfalls and let users choose a valid split; never promise budgeting can fix insufficient income.
 - Existing envelope balances reduce funding needs. Record one income event and its allocations atomically. Repeated confirmation must be idempotent.
@@ -45,7 +47,7 @@ Before changing the product, run and inspect the existing MVP with a disposable 
 Preserve the distinction between accounts and people, deposits and wealth, survey findings and universal rates. Treat supplied statistics as attributed research context, not verified marketing or demonstrated product impact.
 
 ## Commands
-`npm install`, `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`, `npm start`.
+`npm install`, `npm run dev`, `npm test`, `npm run test:postgres`, `npm run typecheck`, `npm run build`, `npm start`, `npm run db:migrate`, `npm run db:import-sqlite -- --student-only`, `npm run backup`.
 
 ## V2 ledger, education and financial queries
 - Financial operations must reconcile the continuous ledger with materialized envelopes before and after a command. Monthly views never reset anything. Separate actual date from creation/update timestamps; use Jakarta explicitly.

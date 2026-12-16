@@ -1,5 +1,5 @@
 import type { Express, Request } from "express";
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "./database.ts";
 import { z } from "zod";
 import { cashFlowYear } from "./analytics.ts";
 import { randomUUID } from "node:crypto";
@@ -95,7 +95,7 @@ const edit = z
   .strict();
 export function installV2(
   app: Express,
-  db: DatabaseSync,
+  db: AppDatabase,
   { load, command }: Dependencies,
 ) {
   function correction(
@@ -466,13 +466,14 @@ export function installV2(
   });
   app.post("/api/transactions/preview", (req: Req, res) => {
     const input = edit.parse(req.body);
-    db.exec("SAVEPOINT correction_preview");
+    db.exec("BEGIN");
+    let preview;
     try {
-      res.json(correction(req.userId!, input, load(req.userId!), true));
+      preview = correction(req.userId!, input, load(req.userId!), true);
     } finally {
-      db.exec("ROLLBACK TO correction_preview");
-      db.exec("RELEASE correction_preview");
+      db.exec("ROLLBACK");
     }
+    res.json(preview);
   });
   app.post("/api/transactions/confirm", (req: Req, res) => {
     const input = edit
