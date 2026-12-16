@@ -4,8 +4,8 @@
 
 `vercel.json` runs `npm run build:vercel`. The Build Output API package contains the Vite site, a Node 22 Express function for `/api/*`, and its PostgreSQL worker. Use the repository root, Node 22.x and default output settings; remove any Vercel dashboard override that serves only `dist`. Choose a function region close to Supabase.
 
-1. In the same Supabase project, enable email/password sign-in and **Confirm email**. Set **Authentication → URL Configuration → Site URL** to the canonical HTTPS origin, without a trailing slash. Configure SMTP for delivery to users outside your Supabase team.
-2. In **Authentication → Email Templates**, replace the default confirmation and recovery links with these respectively. Open `/recover` directly so the browser retains the token fragment. The user submits the form to verify or reset, then signs in.
+1. In the same Supabase project, enable email/password sign-in. Under **Authentication → Sign In / Providers**, turn **Confirm email** off and save. Supabase will issue a session at signup so users can sign in immediately. Set **Authentication → URL Configuration → Site URL** to the canonical HTTPS origin, without a trailing slash. Configure SMTP for password recovery outside your Supabase team.
+2. In **Authentication → Email Templates**, configure the recovery link below. The confirmation link is only needed if you enable confirmation later. Open `/recover` directly so the browser retains the token fragment.
 
    ```html
    <a href="{{ .SiteURL }}/recover?accountAction=verify#token={{ .TokenHash }}">Confirm email / Konfirmasi email</a>
@@ -22,7 +22,7 @@
    ```
 
 4. Check backups and initialize the private schema once using `npm run db:migrate` from a trusted shell with the matching database settings, while API traffic is stopped. Do not run migrations in the build. No standalone API or maintenance job should hold the database lock while serving requests.
-5. Deploy and check `/api/health` for JSON with `database: ok`, then `/api/availability`. When ready for new accounts, enable Supabase signups, set `FINCHECK_REGISTRATION=open` and redeploy. This flag controls first-time ledger creation, including the first sign-in after confirmation. Verify registration, email, sign-in, a synthetic transaction across reloads, reset, and sign-out on the deployed origin.
+5. Deploy and check `/api/health` for JSON with `database: ok`, then `/api/availability`. When ready for new accounts, enable Supabase signups, set `FINCHECK_REGISTRATION=open` and redeploy. This flag controls first-time ledger creation. Verify immediate sign-in after registration, a synthetic transaction across reloads, reset, and sign-out on the deployed origin.
 
 The function always uses Supabase Auth and secure HttpOnly cookies. It checks the access token with Supabase and its hash against the private session table. Sign in again when the access token expires. Accounts are keyed by `supabase:<user UUID>`; legacy password accounts require an explicit verified migration. Email matches never grant access to an old ledger.
 
