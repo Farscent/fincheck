@@ -8,7 +8,6 @@ const token = z.string().regex(/^[a-f0-9]{32,128}$/);
 const identity = z.object({
   id: z.string().uuid(),
   email,
-  email_confirmed_at: z.string().min(1),
   user_metadata: z
     .object({
       name: z.string().trim().min(1).max(60).catch("FinCheck"),
@@ -82,9 +81,10 @@ export function supabaseAuth(env: NodeJS.ProcessEnv, request = fetch) {
             data: { name, locale: locale ?? "id-ID" },
           })
         : await call("token?grant_type=password", { email, password });
+      // Supabase decides whether signup issues a session or awaits confirmation.
       if (name && !result.access_token && result.id) return null;
       const session = grant.safeParse(result);
-      if (!session.success) throw new DomainError("EMAIL_NOT_VERIFIED", 403);
+      if (!session.success) throw new DomainError("BACKEND_UNAVAILABLE", 502);
       return session.data;
     },
     async verifySession(access: string) {

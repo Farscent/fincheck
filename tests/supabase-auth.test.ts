@@ -5,6 +5,32 @@ import { openDb } from "../server/db.ts";
 import { createApp } from "../server/app.ts";
 import { supabaseAuth } from "../server/supabase-auth.ts";
 
+test("Supabase signup can start a session without an email confirmation timestamp", async () => {
+  const user = { id: crypto.randomUUID(), email: "new@example.com" };
+  const provider = supabaseAuth(
+    {
+      SUPABASE_URL: "https://test.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "test",
+    },
+    async (_url, init) =>
+      Response.json(
+        init?.method === "GET"
+          ? user
+          : { user, access_token: "signup-session", expires_in: 3600 },
+      ),
+  );
+  const session = await provider.authenticate({
+    name: "New",
+    email: user.email,
+    password: "synthetic-pass",
+  });
+  assert.ok(session);
+  assert.equal(
+    await provider.verifySession(session.access_token),
+    `supabase:${user.id}`,
+  );
+});
+
 test("Supabase confirmation, identity isolation, password reset and session revocation", async (t) => {
   const db = openDb(":memory:");
   const input = { email: "test@example.com", password: "synthetic-pass" };
