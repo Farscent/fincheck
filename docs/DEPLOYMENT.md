@@ -1,9 +1,37 @@
 # Deployment and operations
 
-## Actual architecture
+## Vercel and Supabase Auth
+
+`vercel.json` runs `npm run build:vercel`. The Build Output API package contains the Vite site, a Node 22 Express function for `/api/*`, and its PostgreSQL worker. Use the repository root, Node 22.x and default output settings; remove any Vercel dashboard override that serves only `dist`. Choose a function region close to Supabase.
+
+1. In the same Supabase project, enable email/password sign-in and **Confirm email**. Set **Authentication → URL Configuration → Site URL** to the canonical HTTPS origin, without a trailing slash. Configure SMTP for delivery to users outside your Supabase team.
+2. In **Authentication → Email Templates**, replace the default confirmation and recovery links with these respectively. Open `/recover` directly so the browser retains the token fragment. The user submits the form to verify or reset, then signs in.
+
+   ```html
+   <a href="{{ .SiteURL }}/recover?accountAction=verify#token={{ .TokenHash }}">Confirm email / Konfirmasi email</a>
+   <a href="{{ .SiteURL }}/recover?accountAction=reset#token={{ .TokenHash }}">Reset password / Atur ulang kata sandi</a>
+   ```
+
+3. Set these in **Vercel → Project → Settings → Environment Variables**. Use an isolated project for previews. Use the **Session pooler** URL from Supabase Connect (port 5432) with a URL-encoded password. If required for TLS, set `SUPABASE_DB_CA` to the project CA certificate PEM. Do not prefix these variables with `VITE_` or use a service-role key.
+
+   ```dotenv
+   SUPABASE_URL=https://<project-ref>.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   SUPABASE_DB_URL=postgresql://postgres.<project-ref>:<password>@<pooler-host>:5432/postgres
+   FINCHECK_REGISTRATION=closed
+   ```
+
+4. Check backups and initialize the private schema once using `npm run db:migrate` from a trusted shell with the matching database settings, while API traffic is stopped. Do not run migrations in the build. No standalone API or maintenance job should hold the database lock while serving requests.
+5. Deploy and check `/api/health` for JSON with `database: ok`, then `/api/availability`. When ready for new accounts, enable Supabase signups, set `FINCHECK_REGISTRATION=open` and redeploy. This flag controls first-time ledger creation, including the first sign-in after confirmation. Verify registration, email, sign-in, a synthetic transaction across reloads, reset, and sign-out on the deployed origin.
+
+The function always uses Supabase Auth and secure HttpOnly cookies. It checks the access token with Supabase and its hash against the private session table. Sign in again when the access token expires. Accounts are keyed by `supabase:<user UUID>`; legacy password accounts require an explicit verified migration. Email matches never grant access to an old ledger.
+
+The private PostgreSQL connection and advisory lock last one request. This serializes ledger work and limits throughput. Demo workspaces, assistant follow-up context and rate limits are instance-local; switching instances or a cold start can reset them. Use platform-wide rate limits for public traffic. Only the rebuildable education index uses temporary disk.
+
+## Standalone architecture
 React/Vite build and standalone Express/TypeScript API, served by one Node 22.15+ process in production. The private backend is **Supabase PostgreSQL** (`fincheck_private` schema) when `FINCHECK_DATABASE=supabase`; local SQLite remains available through `DATABASE_PATH` for development, tests and offline runs. The public education index is a separate local SQLite file. Do not deploy only `dist` and expect authentication or the ledger to work. Do not place SQLite on an ephemeral host or a multi-writer network filesystem.
 
-A single Render/Railway/VPS/container service with HTTPS and either a Supabase connection or a durable volume mounted at `/app/data` is the supported deployment design. `Dockerfile` builds both parts and runs as the node user; container build/deployment has not been verified in this environment. No infrastructure was purchased, provisioned or published. A separate Vercel frontend would require a reviewed same-origin API reverse proxy, session routing and deployment configuration; permissive cross-origin credentials were deliberately not added.
+A single Render/Railway/VPS/container service with HTTPS and either a Supabase connection or a durable volume mounted at `/app/data` can run the standalone app with local passwords. `Dockerfile` builds both parts and runs as the node user; container build/deployment has not been verified in this environment.
 
 ## Supabase PostgreSQL
 

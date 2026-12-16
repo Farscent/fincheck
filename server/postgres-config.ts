@@ -31,10 +31,11 @@ export function postgresOptions(env: NodeJS.ProcessEnv = process.env): ClientCon
   // Only the validated authority is used for the connection.
   url.search = "";
   if (url.hash) throw new Error("URL-encode special characters in the database password.");
-  const ca = env.SUPABASE_DB_CA_FILE?.trim();
+  const file = env.SUPABASE_DB_CA_FILE?.trim();
+  const ca = env.SUPABASE_DB_CA?.replaceAll("\\n", "\n") || (file && readFileSync(file, "utf8"));
   return {
     connectionString: url.href,
-    ssl: plaintext ? false : { rejectUnauthorized: true, ...(ca ? { ca: readFileSync(ca, "utf8") } : {}) },
+    ssl: plaintext ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
     application_name: "fincheck",
     connectionTimeoutMillis: 5000,
     statement_timeout: 14000,

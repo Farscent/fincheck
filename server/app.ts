@@ -83,6 +83,7 @@ export type State = Snapshot & {
 };
 type SessionRequest = Request & { userId?: string };
 type Config = MailConfig & {
+  supabaseAuth?: ReturnType<typeof import("./supabase-auth.ts").supabaseAuth>;
   trustProxy?: boolean;
   secureCookie?: boolean;
   registrationDisabled?: boolean;
@@ -284,7 +285,9 @@ export function createApp(db: AppDatabase, config: Config = {}) {
   if (config.startDemo) {
     app.post("/api/demo/start", authLimit, config.startDemo);
   }
-  const recovery = installRecovery(app, db, config);
+  const provider = config.supabaseAuth;
+  const recovery = provider ? undefined : installRecovery(app, db, config);
+  provider?.installRecovery(app, db);
   function load(userId: string): State {
     const row = db
       .prepare("SELECT state FROM accounts WHERE user_id=?")
@@ -305,19 +308,23 @@ export function createApp(db: AppDatabase, config: Config = {}) {
     );
     return cookie ? hash(cookie) : "";
   }
-  function setSession(res: express.Response, userId: string) {
-    const token = randomBytes(32).toString("hex");
+  function setSession(
+    res: express.Response,
+    userId: string,
+    token = randomBytes(32).toString("hex"),
+    maxAge = 7 * 86400000,
+  ) {
     db.prepare("DELETE FROM sessions WHERE expires < ?").run(Date.now());
     db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(
       hash(token),
       userId,
-      Date.now() + 7 * 86400000,
+      Date.now() + maxAge,
     );
     res.cookie("ruang_session", token, {
       httpOnly: true,
       sameSite: "strict",
       secure: !!config.secureCookie,
-      maxAge: 7 * 86400000,
+      maxAge,
       path: "/",
     });
   }
@@ -330,20 +337,11 @@ export function createApp(db: AppDatabase, config: Config = {}) {
       .transform((s) => s.toLowerCase()),
     password: z.string().min(10).max(128),
   });
-  app.post("/api/auth/register", async (req, res) => {
-    if (config.registrationDisabled) {
-      res.status(403).json({ error: { code: "REGISTRATION_CLOSED" } });
-      return;
-    }
-    const input = credentials
-      .extend({
-        name: z.string().trim().min(1).max(60),
-        locale: z.enum(["id-ID", "en-US"]).optional(),
-      })
-      .parse(req.body);
-    const salt = randomBytes(16).toString("hex");
-    const key = (await scrypt(input.password, salt, 64)) as Buffer;
-    const userId = randomUUID();
+  function provision(
+    userId: string,
+    input: { email: string; name: string; locale?: string },
+    password: string,
+  ) {
     db.exec("BEGIN IMMEDIATE");
     try {
       if (db.prepare("SELECT id FROM users WHERE email=?").get(input.email))
@@ -354,7 +352,7 @@ export function createApp(db: AppDatabase, config: Config = {}) {
       db.prepare("INSERT INTO users VALUES (?,?,?,?,?)").run(
         userId,
         input.email,
-        `${salt}:${key.toString("hex")}`,
+        password,
         input.name,
         new Date().toISOString(),
       );
@@ -375,7 +373,44 @@ export function createApp(db: AppDatabase, config: Config = {}) {
       db.exec("ROLLBACK");
       throw e;
     }
-    if (config.requireEmailVerification) {
+  }
+  async function hosted(
+    input: z.infer<typeof credentials> & { name?: string; locale?: string },
+    res: express.Response,
+  ) {
+    const grant = await provider!.authenticate(input);
+    if (!grant) {
+      res.status(201).json({ ok: true, requiresVerification: true });
+      return;
+    }
+    const { user } = grant;
+    // Never attach a provider account to a legacy ledger by matching email.
+    const id = `supabase:${user.id}`;
+    if (!db.prepare("SELECT id FROM users WHERE id=?").get(id)) {
+      if (config.registrationDisabled)
+        throw new DomainError("REGISTRATION_CLOSED", 403);
+      provision(id, { email: user.email, ...user.user_metadata }, "!supabase");
+    }
+    setSession(res, id, grant.access_token, grant.expires_in * 1000);
+    res.status(input.name ? 201 : 200).json({ ok: true });
+  }
+  app.post("/api/auth/register", async (req, res) => {
+    if (config.registrationDisabled) {
+      res.status(403).json({ error: { code: "REGISTRATION_CLOSED" } });
+      return;
+    }
+    const input = credentials
+      .extend({
+        name: z.string().trim().min(1).max(60),
+        locale: z.enum(["id-ID", "en-US"]).optional(),
+      })
+      .parse(req.body);
+    if (provider) return hosted(input, res);
+    const salt = randomBytes(16).toString("hex");
+    const key = (await scrypt(input.password, salt, 64)) as Buffer;
+    const userId = randomUUID();
+    provision(userId, input, `${salt}:${key.toString("hex")}`);
+    if (config.requireEmailVerification && recovery) {
       await recovery.issue(input.email, "verify");
       res.status(201).json({ ok: true, requiresVerification: true });
       return;
@@ -385,6 +420,7 @@ export function createApp(db: AppDatabase, config: Config = {}) {
   });
   app.post("/api/auth/login", async (req, res) => {
     const input = credentials.parse(req.body);
+    if (provider) return hosted(input, res);
     const user = db
       .prepare("SELECT id,password FROM users WHERE email=?")
       .get(input.email) as { id: string; password: string } | undefined;
@@ -392,31 +428,56 @@ export function createApp(db: AppDatabase, config: Config = {}) {
       user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`
     ).split(":");
     const actual = (await scrypt(input.password, salt, 64)) as Buffer;
-    if (!user || !timingSafeEqual(actual, Buffer.from(expected, "hex")))
+    if (
+      !user ||
+      !expected ||
+      !timingSafeEqual(actual, Buffer.from(expected, "hex"))
+    )
       throw new HttpError(401, "Email atau kata sandi tidak cocok.");
-    if (config.requireEmailVerification && !recovery.verified(user.id))
+    if (config.requireEmailVerification && !recovery?.verified(user.id))
       throw new DomainError("EMAIL_NOT_VERIFIED", 403);
     setSession(res, user.id);
     res.json({ ok: true });
   });
-  app.use("/api", (req: SessionRequest, res, next) => {
+  app.use("/api", async (req: SessionRequest, res, next) => {
+    const cookie = readCookie(req, "ruang_session");
+    if (provider && !cookie) throw new DomainError("UNAUTHORIZED", 401);
+    // Validate before acquiring the private ledger lock. Only a token also
+    // issued through this app (hash below) may access its mapped ledger.
+    const subject =
+      provider && req.path !== "/auth/logout"
+        ? await provider.verifySession(cookie!)
+        : undefined;
     const row = db
       .prepare("SELECT user_id FROM sessions WHERE token=? AND expires>?")
       .get(session(req), Date.now()) as { user_id: string } | undefined;
-    if (!row || res.locals.expiredDemo) {
+    if (
+      !row ||
+      res.locals.expiredDemo ||
+      !!provider !== row.user_id.startsWith("supabase:") ||
+      (subject && row.user_id !== subject)
+    ) {
       res.status(401).json({ error: "Silakan masuk untuk melanjutkan." });
       return;
     }
-    if (config.requireEmailVerification && !recovery.verified(row.user_id)) {
+    if (
+      config.requireEmailVerification &&
+      recovery &&
+      !recovery.verified(row.user_id)
+    ) {
       res.status(403).json({ error: { code: "EMAIL_NOT_VERIFIED" } });
       return;
     }
     req.userId = row.user_id;
     next();
   });
-  app.post("/api/auth/logout", (req, res) => {
+  app.post("/api/auth/logout", async (req, res) => {
     assistantContext.delete(session(req));
     db.prepare("DELETE FROM sessions WHERE token=?").run(session(req));
+    if (provider)
+      await provider
+        .logout(readCookie(req, "ruang_session")!)
+        .catch(() => console.warn("Supabase sign-out unavailable"));
     res.clearCookie(config.demo ? "fincheck_demo" : "ruang_session", {
       path: "/",
       httpOnly: true,
@@ -606,14 +667,9 @@ export function createApp(db: AppDatabase, config: Config = {}) {
       );
       assertLedger(db, req.userId!, state);
       save(req.userId!, state);
-      db.prepare("INSERT INTO events(id,user_id,kind,payload,created_at,command_id) VALUES (?,?,?,?,?,?)").run(
-        eventId,
-        req.userId!,
-        kind,
-        JSON.stringify(payload),
-        at,
-        commandId,
-      );
+      db.prepare(
+        "INSERT INTO events(id,user_id,kind,payload,created_at,command_id) VALUES (?,?,?,?,?,?)",
+      ).run(eventId, req.userId!, kind, JSON.stringify(payload), at, commandId);
       db.prepare("INSERT INTO command_fingerprints VALUES (?,?,?)").run(
         req.userId!,
         commandId,
