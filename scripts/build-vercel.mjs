@@ -6,6 +6,7 @@ const output = ".vercel/output";
 const fn = `${output}/functions/api.func`;
 await rm(output, { recursive: true, force: true });
 await mkdir(fn, { recursive: true });
+await cp("supabase/prod-ca-2021.crt", `${fn}/prod-ca-2021.crt`);
 await cp("dist", `${output}/static`, { recursive: true });
 await build({
   entryPoints: ["server/vercel.ts", "server/postgres-thread.mjs"],

@@ -12,7 +12,7 @@
    <a href="{{ .SiteURL }}/recover?accountAction=reset#token={{ .TokenHash }}">Reset password / Atur ulang kata sandi</a>
    ```
 
-3. Set these in **Vercel → Project → Settings → Environment Variables**. Use an isolated project for previews. Use the **Session pooler** URL from Supabase Connect (port 5432) with a URL-encoded password. If required for TLS, set `SUPABASE_DB_CA` to the project CA certificate PEM. Do not prefix these variables with `VITE_` or use a service-role key.
+3. Set these in **Vercel → Project → Settings → Environment Variables**. Use an isolated project for previews. Use the **Session pooler** URL from Supabase Connect (port 5432) with a URL-encoded password. The function bundles the Supabase root certificate for TLS. Leave `SUPABASE_DB_CA_FILE` unset; use `SUPABASE_DB_CA` only to override the bundled certificate with a different CA in PEM format. Do not prefix these variables with `VITE_` or use a service-role key.
 
    ```dotenv
    SUPABASE_URL=https://<project-ref>.supabase.co
